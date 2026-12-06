@@ -276,7 +276,7 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
               <div className="workbench-header">
                 <div className="workbench-title">
                   <Layers size={16} color="var(--accent-signal)" />
-                  Multi-PDF Merge Pipeline
+                  Merge PDFs
                 </div>
                 <button
                   className="btn btn-sm"
@@ -407,7 +407,7 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
               <div className="workbench-header">
                 <div className="workbench-title">
                   <ImagePlus size={16} color="var(--accent-cyan)" />
-                  Images → PDF Sheet Compiler
+                  Image to PDF
                 </div>
                 <button
                   className="btn btn-sm"
@@ -432,7 +432,7 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 12 }}>
                 <div>
-                  <label className="field-label">Sheet Format</label>
+                  <label className="field-label">Page Size</label>
                   <select
                     className="select"
                     value={imagePageSize}
