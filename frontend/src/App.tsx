@@ -51,11 +51,11 @@ export const App: React.FC = () => {
 
   // Canvas mode state
   const [canvasTool, setCanvasTool] = useState<CanvasTool>('select');
-  const [activeColor, setActiveColor] = useState('#0F172A');
+  const [activeColor, setActiveColor] = useState('#111111');
   const [stampPreset, setStampPreset] = useState({
     label: 'APPROVED',
     sublabel: 'QA VERIFIED',
-    color: '#10B981',
+    color: '#111111',
   });
   const [draftOverlays, setDraftOverlays] = useState<DraftOverlayItem[]>([]);
   const [selectedOverlayId, setSelectedOverlayId] = useState<string | null>(null);

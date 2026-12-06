@@ -135,7 +135,7 @@ export const PageFilmstrip: React.FC<PageFilmstripProps> = ({
                       {manifest.page_count > 1 && (
                         <button
                           className="btn btn-icon"
-                          style={{ width: 20, height: 20, border: 'none', color: '#FCA5A5' }}
+                          style={{ width: 20, height: 20, border: 'none', color: 'var(--text-secondary)' }}
                           disabled={busy}
                           onClick={(e) => {
                             e.stopPropagation();

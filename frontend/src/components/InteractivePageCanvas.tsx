@@ -600,7 +600,7 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
           )}
 
           {studioMode === 'redact' && (
-            <span style={{ fontSize: 12, color: '#FCA5A5', fontWeight: 600 }}>
+            <span style={{ fontSize: 12, color: 'var(--text-primary)', fontWeight: 600 }}>
               Drag across any sensitive text, signature, or image region on the sheet to queue permanent
               stream redaction.
             </span>
@@ -737,11 +737,11 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                   left: `${Math.min(52, Math.max(2, editingSpan.span.nx * 100))}%`,
                   top: `${Math.min(76, editingSpan.span.ny * 100 + editingSpan.span.nh * 100 + 1.2)}%`,
                   width: 340,
-                  background: '#141821',
-                  border: '1px solid var(--accent-signal)',
+                  background: '#111111',
+                  border: '1px solid #ffffff',
                   borderRadius: 8,
                   padding: 12,
-                  boxShadow: '0 20px 48px rgba(0,0,0,0.75)',
+                  boxShadow: '0 20px 48px rgba(0,0,0,0.85)',
                   zIndex: 35,
                   color: 'var(--text-primary)',
                 }}
@@ -1089,7 +1089,7 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                           bottom: -5,
                           width: 11,
                           height: 11,
-                          background: 'var(--accent-signal)',
+                          background: '#0a0a0a',
                           border: '1px solid #fff',
                           cursor: 'nwse-resize',
                         }}
@@ -1137,7 +1137,7 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                           width: '100%',
                           height: '100%',
                           margin: 0,
-                          accentColor: '#00D2FF',
+                          accentColor: '#111111',
                           cursor: f.read_only ? 'not-allowed' : 'pointer',
                         }}
                       />
@@ -1246,8 +1246,8 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                     top: `${(cropMargins.top_pt / pageInfo.height_pt) * 100}%`,
                     right: `${(cropMargins.right_pt / pageInfo.width_pt) * 100}%`,
                     bottom: `${(cropMargins.bottom_pt / pageInfo.height_pt) * 100}%`,
-                    border: '2px dashed var(--accent-cyan)',
-                    boxShadow: '0 0 0 9999px rgba(8, 10, 15, 0.58)',
+                    border: '2px dashed #0a0a0a',
+                    boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.62)',
                     pointerEvents: 'none',
                   }}
                 />
@@ -1263,19 +1263,11 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                   top: `${Math.min(dragRect.startY, dragRect.curY) * 100}%`,
                   width: `${Math.abs(dragRect.curX - dragRect.startX) * 100}%`,
                   height: `${Math.abs(dragRect.curY - dragRect.startY) * 100}%`,
-                  border: `1.5px dashed ${
-                    studioMode === 'forms'
-                      ? 'var(--accent-cyan)'
-                      : studioMode === 'redact'
-                      ? '#EF4444'
-                      : 'var(--accent-signal)'
-                  }`,
+                  border: '1.5px dashed #0a0a0a',
                   background:
-                    studioMode === 'forms'
-                      ? 'rgba(0, 210, 255, 0.14)'
-                      : studioMode === 'redact'
-                      ? 'rgba(239, 68, 68, 0.22)'
-                      : 'rgba(255, 79, 31, 0.12)',
+                    studioMode === 'redact'
+                      ? 'rgba(0, 0, 0, 0.24)'
+                      : 'rgba(10, 10, 10, 0.10)',
                   pointerEvents: 'none',
                 }}
               />

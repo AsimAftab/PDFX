@@ -8,28 +8,28 @@ from PIL import Image, ImageDraw
 def _build_diagnostic_diagram_png() -> bytes:
     """Creates a crisp technical raster diagram embedded on Page 2 for testing image extraction & compression."""
     w, h = 760, 240
-    img = Image.new("RGB", (w, h), (18, 22, 30))
+    img = Image.new("RGB", (w, h), (12, 12, 12))
     draw = ImageDraw.Draw(img)
 
     # Subtle grid
     for gx in range(0, w, 38):
-        draw.line([(gx, 0), (gx, h)], fill=(30, 36, 48), width=1)
+        draw.line([(gx, 0), (gx, h)], fill=(28, 28, 28), width=1)
     for gy in range(0, h, 38):
-        draw.line([(0, gy), (w, gy)], fill=(30, 36, 48), width=1)
+        draw.line([(0, gy), (w, gy)], fill=(28, 28, 28), width=1)
 
     # Nodes representing PDFX pipeline
     boxes = [
-        (40, 65, 210, 175, (255, 79, 31), "STREAM PARSER"),
-        (290, 65, 470, 175, (0, 210, 255), "VECTOR & ACROFORM"),
-        (550, 65, 720, 175, (16, 185, 129), "AES-256 & DEFLATE"),
+        (40, 65, 210, 175, (245, 245, 245), "STREAM PARSER"),
+        (290, 65, 470, 175, (190, 190, 190), "VECTOR & ACROFORM"),
+        (550, 65, 720, 175, (245, 245, 245), "AES-256 & DEFLATE"),
     ]
     for x0, y0, x1, y1, accent, _title in boxes:
-        draw.rectangle([x0, y0, x1, y1], outline=accent, width=3, fill=(24, 29, 39))
+        draw.rectangle([x0, y0, x1, y1], outline=accent, width=3, fill=(20, 20, 20))
         draw.rectangle([x0 + 8, y0 + 8, x1 - 8, y0 + 22], fill=accent)
 
     # Connectors
-    draw.line([(210, 120), (290, 120)], fill=(148, 163, 184), width=3)
-    draw.line([(470, 120), (550, 120)], fill=(148, 163, 184), width=3)
+    draw.line([(210, 120), (290, 120)], fill=(150, 150, 150), width=3)
+    draw.line([(470, 120), (550, 120)], fill=(150, 150, 150), width=3)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -57,8 +57,8 @@ def generate_showcase_pdf() -> bytes:
         p1 = doc.new_page(width=612, height=792)
 
         # Top technical header band
-        p1.draw_rect(fitz.Rect(0, 0, 612, 86), color=None, fill=(0.07, 0.08, 0.10))
-        p1.draw_rect(fitz.Rect(0, 86, 612, 90), color=None, fill=(1.0, 0.31, 0.12))
+        p1.draw_rect(fitz.Rect(0, 0, 612, 86), color=None, fill=(0.05, 0.05, 0.05))
+        p1.draw_rect(fitz.Rect(0, 86, 612, 89), color=None, fill=(0.25, 0.25, 0.25))
         p1.insert_text(
             fitz.Point(42, 42),
             "PDFX // PRECISION PREPRESS DOSSIER",
@@ -230,9 +230,9 @@ def generate_showcase_pdf() -> bytes:
             p1.insert_text(fitz.Point(500, ry + 18), sub, fontname="hebo", fontsize=9.5, color=(0.08, 0.1, 0.15))
             ry += 28
 
-        p1.draw_rect(fitz.Rect(380, ry + 8, 570, ry + 38), color=(1.0, 0.31, 0.12), fill=(1.0, 0.96, 0.94), width=1.2)
-        p1.insert_text(fitz.Point(394, ry + 27), "TOTAL DUE:", fontname="hebo", fontsize=10, color=(0.12, 0.14, 0.18))
-        p1.insert_text(fitz.Point(492, ry + 27), "$5,350.00", fontname="hebo", fontsize=11, color=(0.85, 0.22, 0.06))
+        p1.draw_rect(fitz.Rect(380, ry + 8, 570, ry + 38), color=(0.08, 0.08, 0.08), fill=(0.96, 0.96, 0.96), width=1.4)
+        p1.insert_text(fitz.Point(394, ry + 27), "TOTAL DUE:", fontname="hebo", fontsize=10, color=(0.08, 0.08, 0.08))
+        p1.insert_text(fitz.Point(492, ry + 27), "$5,350.00", fontname="hebo", fontsize=11, color=(0.05, 0.05, 0.05))
 
         p1.insert_text(
             fitz.Point(42, 748),

@@ -69,12 +69,12 @@ interface InspectorPanelProps {
 }
 
 const STAMP_PRESETS = [
-  { label: 'APPROVED', sublabel: 'QA VERIFIED', color: '#10B981' },
-  { label: 'CONFIDENTIAL', sublabel: 'DO NOT DISTRIBUTE', color: '#EF4444' },
-  { label: 'DRAFT', sublabel: 'WORK IN PROGRESS', color: '#F59E0B' },
-  { label: 'FINAL', sublabel: 'AUTHORIZED RELEASE', color: '#00D2FF' },
-  { label: 'VOID', sublabel: 'SUPERSEDED', color: '#DC2626' },
-  { label: 'REVIEWED', sublabel: 'ENGINEERING SIGN-OFF', color: '#3B82F6' },
+  { label: 'APPROVED', sublabel: 'QA VERIFIED', color: '#111111' },
+  { label: 'CONFIDENTIAL', sublabel: 'DO NOT DISTRIBUTE', color: '#0A0A0A' },
+  { label: 'DRAFT', sublabel: 'WORK IN PROGRESS', color: '#404040' },
+  { label: 'FINAL', sublabel: 'AUTHORIZED RELEASE', color: '#171717' },
+  { label: 'VOID', sublabel: 'SUPERSEDED', color: '#262626' },
+  { label: 'REVIEWED', sublabel: 'ENGINEERING SIGN-OFF', color: '#333333' },
 ];
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
@@ -550,20 +550,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 <Stamp size={14} color="var(--accent-signal)" />
               </div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
-                {STAMP_PRESETS.map((st) => (
-                  <button
-                    key={st.label}
-                    className="btn btn-sm"
-                    style={{
-                      borderColor: stampPreset.label === st.label ? st.color : undefined,
-                      color: st.color,
-                      fontWeight: 700,
-                    }}
-                    onClick={() => onChangeStampPreset(st)}
-                  >
-                    {st.label}
-                  </button>
-                ))}
+                {STAMP_PRESETS.map((st) => {
+                  const isActive = stampPreset.label === st.label;
+                  return (
+                    <button
+                      key={st.label}
+                      className={`btn btn-sm ${isActive ? 'btn-primary' : ''}`}
+                      style={{ fontWeight: 700 }}
+                      onClick={() => onChangeStampPreset(st)}
+                    >
+                      {st.label}
+                    </button>
+                  );
+                })}
               </div>
               <div style={{ marginTop: 8, fontSize: 11.5, color: 'var(--text-muted)' }}>
                 Select the <strong>Stamp</strong> tool in the top canvas bar, then click/drag on the
@@ -683,7 +682,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           </div>
                           <button
                             className="btn btn-icon"
-                            style={{ width: 22, height: 22, color: '#FCA5A5' }}
+                            style={{ width: 22, height: 22, color: 'var(--text-secondary)' }}
                             disabled={busy}
                             title="Delete AcroForm widget"
                             onClick={async (e) => {
@@ -794,10 +793,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             ================================================================ */}
         {studioMode === 'redact' && (
           <>
-            <div className="inspector-section" style={{ borderColor: 'rgba(239,68,68,0.4)' }}>
+            <div className="inspector-section" style={{ borderColor: 'var(--border-strong)' }}>
               <div className="section-heading">
                 <span>Content-Stream Redactor</span>
-                <Flame size={14} color="#EF4444" />
+                <Flame size={14} color="var(--text-primary)" />
               </div>
 
               <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 10 }}>
@@ -883,7 +882,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
 
               <button
                 className="btn btn-primary"
-                style={{ width: '100%', marginTop: 12, background: '#DC2626', borderColor: '#DC2626' }}
+                style={{ width: '100%', marginTop: 12 }}
                 disabled={
                   busy ||
                   (redactionBoxes.length === 0 &&
