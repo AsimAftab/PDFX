@@ -84,8 +84,18 @@ def extract_tables_from_pdf(
             page = doc[p_idx]
             if not hasattr(page, "find_tables"):
                 continue
-            finder = page.find_tables()
+            finder = page.find_tables(strategy="lines")
             tables = getattr(finder, "tables", []) or []
+            if not tables:
+                try:
+                    finder = page.find_tables(
+                        strategy="text",
+                        min_words_vertical=3,
+                        min_words_horizontal=2,
+                    )
+                    tables = getattr(finder, "tables", []) or []
+                except Exception:
+                    tables = []
             for tbl in tables:
                 raw_rows = tbl.extract() or []
                 cleaned_rows: list[list[str]] = []

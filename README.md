@@ -30,6 +30,7 @@
 - **Deployment & CI/CD**: Multi-stage [Dockerfile](./Dockerfile) (`node:22-alpine` → `python:3.12-slim`) with automated testing, container caching, and scale-to-zero Azure Container Apps deployment via [GitHub Actions](./.github/workflows/ci-cd.yml).
 
 ### Why Hybrid React + PDF.js + PyMuPDF?
+
 Pure browser JavaScript PDF writers (`pdf-lib`, `jsPDF`) excel at basic page assembly and form filling, but cannot extract existing PDF text spans with exact glyph bounding boxes, rewrite underlying content streams in-place, perform true stream-level redaction, or run xref garbage-collection and raster DPI downsampling. Pairing **PDF.js** on the interactive viewport with **PyMuPDF**'s native C engine unlocks deep surgical PDF operations with sub-100ms turnaround.
 
 ---
@@ -101,11 +102,13 @@ PDFX/
 ## Quick Start & Self-Hosting
 
 ### Option A: Single Launcher (Windows PowerShell)
+
 ```powershell
 .\start-pdfx.ps1
 ```
 
 ### Option B: Run Backend & Frontend Separately
+
 ```powershell
 # Terminal 1 — Backend Engine (http://127.0.0.1:8000)
 cd backend
@@ -120,6 +123,7 @@ npm run dev
 ```
 
 ### Option C: Self-Host with Docker (Recommended for Sensitive Documents)
+
 ```bash
 docker build -t pdfx-studio .
 docker run --rm -p 8000:8000 pdfx-studio
@@ -127,6 +131,7 @@ docker run --rm -p 8000:8000 pdfx-studio
 ```
 
 ### Run Automated Tests
+
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
@@ -175,7 +180,7 @@ Contributions, bug reports, security disclosures, and feature pull requests are 
 3. Open a Pull Request against `main`.
 
 ### Open-Source Acknowledgements & Licensing Notice
+
 - **PDFX** is open-source software maintained at [github.com/AsimAftab/PDFX](https://github.com/AsimAftab/PDFX).
 - Core PDF processing is powered by **[PyMuPDF](https://github.com/pymupdf/PyMuPDF)** (MuPDF), which is distributed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (or commercial licensing via Artifex). Any public network deployment or redistribution of PDFX incorporating PyMuPDF must comply with **AGPL-3.0** source-availability terms (satisfied by publishing your source repository, as done here).
 - Browser rendering is powered by **[Mozilla PDF.js](https://github.com/mozilla/pdf.js)** (Apache-2.0), UI icons by **[Lucide](https://lucide.dev)** (ISC), and web API by **[FastAPI](https://fastapi.tiangolo.com)** (MIT).
-

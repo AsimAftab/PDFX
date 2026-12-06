@@ -209,7 +209,7 @@ def generate_showcase_pdf() -> bytes:
             fontsize=11.5,
             color=(0.08, 0.10, 0.14),
         )
-        p1.draw_rect(fitz.Rect(42, 502, 570, 526), color=None, fill=(0.11, 0.13, 0.17))
+        p1.draw_rect(fitz.Rect(42, 502, 570, 526), color=(0.11, 0.13, 0.17), fill=(0.11, 0.13, 0.17), width=0.6)
         p1.insert_text(fitz.Point(54, 518), "ITEM / MODULE", fontname="hebo", fontsize=8.5, color=(1, 1, 1))
         p1.insert_text(fitz.Point(340, 518), "QTY", fontname="hebo", fontsize=8.5, color=(1, 1, 1))
         p1.insert_text(fitz.Point(410, 518), "UNIT RATE", fontname="hebo", fontsize=8.5, color=(1, 1, 1))
@@ -223,12 +223,21 @@ def generate_showcase_pdf() -> bytes:
         ry = 526
         for idx_r, (desc, qty, rate, sub) in enumerate(rows):
             bg = (0.98, 0.985, 0.995) if idx_r % 2 == 0 else (1.0, 1.0, 1.0)
-            p1.draw_rect(fitz.Rect(42, ry, 570, ry + 28), color=(0.86, 0.88, 0.92), fill=bg, width=0.5)
+            p1.draw_rect(fitz.Rect(42, ry, 570, ry + 28), color=(0.82, 0.84, 0.88), fill=bg, width=0.6)
             p1.insert_text(fitz.Point(54, ry + 18), desc, fontname="helv", fontsize=9.5, color=(0.12, 0.15, 0.2))
             p1.insert_text(fitz.Point(340, ry + 18), qty, fontname="cour", fontsize=9.5, color=(0.2, 0.24, 0.3))
             p1.insert_text(fitz.Point(410, ry + 18), rate, fontname="cour", fontsize=9.5, color=(0.2, 0.24, 0.3))
             p1.insert_text(fitz.Point(500, ry + 18), sub, fontname="hebo", fontsize=9.5, color=(0.08, 0.1, 0.15))
             ry += 28
+
+        # Vertical column grid rules for precision table structure
+        for col_x in (328, 398, 488):
+            p1.draw_line(
+                fitz.Point(col_x, 502),
+                fitz.Point(col_x, ry),
+                color=(0.82, 0.84, 0.88),
+                width=0.6,
+            )
 
         p1.draw_rect(fitz.Rect(380, ry + 8, 570, ry + 38), color=(0.08, 0.08, 0.08), fill=(0.96, 0.96, 0.96), width=1.4)
         p1.insert_text(fitz.Point(394, ry + 27), "TOTAL DUE:", fontname="hebo", fontsize=10, color=(0.08, 0.08, 0.08))
