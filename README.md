@@ -1,42 +1,101 @@
 # PDFX // Precision PDF Engineering Studio
 
 [![PDFX CI/CD Pipeline](https://github.com/AsimAftab/PDFX/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/AsimAftab/PDFX/actions/workflows/ci-cd.yml)
+[![Open Source](https://img.shields.io/badge/Open%20Source-Community-000000?style=flat)](https://github.com/AsimAftab/PDFX)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-111111?style=flat)](https://www.python.org/)
+[![React 18 + TypeScript](https://img.shields.io/badge/Frontend-React%2018%20%2B%20TS-111111?style=flat)](https://react.dev/)
 
-**Live Production URL (Azure Container Apps — Scale-to-Zero Consumption):** [https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io](https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io)
+**Live Production Demo:** [https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io](https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io)
 
-**PDFX** is a full-stack PDF manipulation, AcroForm engineering, content-stream redaction, and prepress finishing studio.
+**PDFX** is an open-source, full-stack PDF manipulation, interactive AcroForm builder, content-stream redaction, and prepress finishing studio designed with a high-contrast monochrome light-table interface.
+
+---
+
+## Table of Contents
+
+- [Architecture & Tech Stack](#architecture--tech-stack)
+- [Core Feature Suites](#core-feature-suites)
+- [Project Structure](#project-structure)
+- [Quick Start & Self-Hosting](#quick-start--self-hosting)
+- [REST API Overview](#rest-api-overview)
+- [Responsible Use, Privacy & Ethics](#responsible-use-privacy--ethics)
+- [Open Source, Contributing & License](#open-source-contributing--license)
+
+---
 
 ## Architecture & Tech Stack
 
-- **Frontend (`frontend/`)**: React 18 + TypeScript + Vite 6 + `pdfjs-dist` (HiDPI canvas rendering + normalized `[0..1]` interactive vector overlay stage).
-- **Engine Backend (`backend/`)**: FastAPI + **PyMuPDF (`fitz` 2.2)** + `pymupdf4llm` + Pillow, backed by a thread-safe ephemeral **Document Revision Store** supporting multi-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`) and instant revision time-travel.
+- **Frontend Studio (`frontend/`)**: React 18, TypeScript, Vite 6, `lucide-react`, and Mozilla `pdfjs-dist` (bundled ES module worker + HiDPI canvas rendering + normalized `[0..1]` interactive vector overlay stage).
+- **PDF Surgery Engine (`backend/`)**: Python 3.12+, FastAPI, **PyMuPDF (`fitz` 1.28.x)**, Pydantic v2, and Pillow, backed by a thread-safe **Document Revision Store** supporting multi-step Undo/Redo (`Ctrl+Z` / `Ctrl+Y`) and instant revision history jumping.
+- **Deployment & CI/CD**: Multi-stage [Dockerfile](./Dockerfile) (`node:22-alpine` → `python:3.12-slim`) with automated testing, container caching, and scale-to-zero Azure Container Apps deployment via [GitHub Actions](./.github/workflows/ci-cd.yml).
 
 ### Why Hybrid React + PDF.js + PyMuPDF?
-Pure browser PDF writers (`pdf-lib`) cannot extract existing text spans with bounding boxes, rewrite underlying PDF text streams, perform true cryptographic content-stream redaction, or run xref/stream garbage-collection & image DPI downsampling. Pairing PDF.js on the canvas with PyMuPDF's C engine unlocks true surgical PDF editing locally with sub-100ms latency.
+Pure browser JavaScript PDF writers (`pdf-lib`, `jsPDF`) excel at basic page assembly and form filling, but cannot extract existing PDF text spans with exact glyph bounding boxes, rewrite underlying content streams in-place, perform true stream-level redaction, or run xref garbage-collection and raster DPI downsampling. Pairing **PDF.js** on the interactive viewport with **PyMuPDF**'s native C engine unlocks deep surgical PDF operations with sub-100ms turnaround.
+
+---
 
 ## Core Feature Suites
 
 1. **01 · Organize, Merge, Split & Crop**
-   - Multi-PDF Merge Workbench with per-file page-range filtering (`1-3, 5`).
-   - Light-table drag-and-drop page reordering, duplication, `-90°/+90°` rotation, blank page insertion, in-session PDF merging, subset extraction, and `.zip` splitting (custom ranges, every *N* pages, or single-page burst).
-   - Visual precision page cropping (`top`, `right`, `bottom`, `left` margins in points).
-2. **02 · Canvas, In-Place Text Surgery & Signatures**
-   - Click any existing PDF text line to rewrite or erase it directly in the content stream, or run global Find & Replace.
-   - Add vector text boxes, highlights, underlines, strikeouts, rectangles/ellipses, prepress stamps (`APPROVED`, `CONFIDENTIAL`, `DRAFT`, `FINAL`, `VOID`, `REVIEWED`), uploaded images, and drawn/calligraphic signatures.
-3. **03 · AcroForm Inspector & Interactive Form Builder**
-   - Inspect and edit existing text, multiline, checkbox, and combobox/dropdown AcroForm fields directly on the canvas or in the Inspector.
-   - Draw brand-new interactive AcroForm fields (`Text`, `Multiline`, `Checkbox`, `Dropdown`) anywhere on a page, or **Bake/Flatten** forms to static vector ink.
-4. **04 · True Stream Redaction, AES-256 Vault & Forensic Sanitizer**
-   - Permanently excise underlying glyphs, vector paths, and raster pixels via marquee boxes, exact phrases, or PII regex presets (`Email`, `Phone`, `SSN`, `Credit Card`, `IPv4`, `Date`).
-   - Export with **256-bit AES encryption** (User + Owner passwords + granular Print/Copy/Form/Annotate permissions) and unlock encrypted PDFs on import.
-   - Edit PDF Info metadata or run 1-click **Forensic Sanitization** (strips Info dict, XMP XML, embedded JavaScript, attachments, and thumbnails).
-5. **05 · Finishing, Compression & Conversions**
-   - Diagonal, tiled-matrix, header, or footer vector watermarks.
-   - Dynamic Bates / page numbering (`Page {n} of {total}`).
-   - Lossless xref garbage collection + configurable image DPI downsampling & JPEG compression.
-   - **Images → PDF** compiler, **PDF → PNG/JPG `.zip`** renderer (`96`/`150`/`300` DPI), **Embedded Raster Asset Extractor**, and AI-ready **Markdown / Plain Text Extractor**.
+   - **Multi-PDF Merge Workbench** with drag ordering and per-file page-range filtering (e.g. `1-3, 5`).
+   - Light-table drag-and-drop page reordering, sheet duplication, `-90°/+90°` rotation, blank page insertion, in-session PDF merging, subset extraction, and `.zip` splitting (custom page groups, every *N* pages, or single-page burst).
+   - Visual precision page cropping (`top`, `right`, `bottom`, `left` margins in points across one or all pages).
 
-## Quick Start
+2. **02 · Canvas, In-Place Text Surgery & Signatures**
+   - **In-Place Text Rewriting**: Click any existing PDF text line to rewrite or erase it directly in the content stream, or run global Find & Replace across the document.
+   - **Vector Overlays & Markup**: Add draggable/resizable text boxes, highlights, underlines, strikeouts, rectangles/ellipses, prepress stamps (`APPROVED`, `CONFIDENTIAL`, `DRAFT`, `FINAL`, `VOID`, `REVIEWED`), uploaded images, and freehand ink or calligraphic signatures.
+
+3. **03 · AcroForm Inspector & Interactive Form Builder**
+   - Inspect and edit existing text, multiline, checkbox, and combobox/dropdown AcroForm widgets directly on the sheet or in the Inspector dock.
+   - Draw brand-new interactive AcroForm fields (`Text`, `Multiline`, `Checkbox`, `Dropdown`) anywhere on a page, delete widgets, or **Bake / Flatten** forms into static page ink.
+
+4. **04 · True Stream Redaction, AES-256 Vault & Forensic Sanitizer**
+   - **True Content-Stream Redaction**: Permanently excise underlying glyphs, vector paths, and raster pixels via marquee regions, exact phrases, or PII regex presets (`Email`, `Phone`, `SSN`, `Credit Card`, `IPv4`, `Date`).
+   - **AES-256 Cryptographic Protection**: Export password-locked PDFs with granular `Print`, `Copy`, `Form Fill`, and `Annotate` permission flags, and unlock password-protected PDFs when authorized.
+   - **Metadata & Forensic Sanitizer**: Edit standard PDF Info fields (`Title`, `Author`, `Subject`, `Keywords`) or strip Info dictionaries, XMP XML streams, embedded JavaScript, attachments, and thumbnails in one click.
+
+5. **05 · Finishing, Compression & Conversions**
+   - Diagonal, security-tiled, header, or footer vector watermarks with configurable angle, opacity, and size.
+   - Dynamic Bates / page numbering (`Page {n} of {total}`, custom start index, optional cover-page skip).
+   - **Stream & Raster Optimizer**: Unused xref garbage collection, stream deflation, and configurable high-DPI image downsampling with before/after byte telemetry.
+   - **Conversions & Asset Extraction**: **Images → PDF** sheet compiler, **PDF → PNG/JPG `.zip`** renderer (`96`/`150`/`300` DPI), **Embedded Raster Asset Extractor**, and **Markdown / Plain Text Extractor**.
+
+---
+
+## Project Structure
+
+```text
+PDFX/
+├── .github/workflows/ci-cd.yml   # Automated Pytest, TypeScript build & Azure deploy pipeline
+├── backend/
+│   ├── app/
+│   │   ├── main.py               # FastAPI routes, MIME setup & static production mount
+│   │   ├── models.py             # Pydantic request/response schemas
+│   │   └── services/
+│   │       ├── pdf_engine.py     # Core PyMuPDF manipulation, AcroForm & redaction engine
+│   │       ├── sample_generator.py # 3-page interactive showcase PDF generator
+│   │       └── session_store.py  # Thread-safe revision workspace & Undo/Redo manager
+│   ├── pyproject.toml            # Pytest configuration
+│   ├── requirements.txt          # Backend + test dependencies
+│   └── tests/test_pdfx_api.py    # End-to-end API & PDF engine verification suite
+├── frontend/
+│   ├── src/
+│   │   ├── api/client.ts         # Typed REST client
+│   │   ├── components/           # Launchpad, Stage Canvas, Filmstrip, OrganizeGrid, Inspector
+│   │   ├── types/pdfx.ts         # Shared TypeScript interfaces
+│   │   ├── utils/pdfjs.ts        # Bundled PDF.js worker & HiDPI canvas renderer
+│   │   ├── App.tsx               # Main 3-pane monochrome studio shell
+│   │   └── index.css             # Monochrome prepress design system
+│   └── vite.config.ts            # Vite bundler & local /api proxy config
+├── Dockerfile                    # Multi-stage production container build
+├── requirements.txt              # Lean production Python dependencies
+├── start-pdfx.ps1                # Single-command Windows local launcher
+└── startup.sh                    # Linux container startup entrypoint
+```
+
+---
+
+## Quick Start & Self-Hosting
 
 ### Option A: Single Launcher (Windows PowerShell)
 ```powershell
@@ -45,17 +104,75 @@ Pure browser PDF writers (`pdf-lib`) cannot extract existing text spans with bou
 
 ### Option B: Run Backend & Frontend Separately
 ```powershell
-# Terminal 1 — Backend API (http://127.0.0.1:8000)
+# Terminal 1 — Backend Engine (http://127.0.0.1:8000)
 cd backend
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 
 # Terminal 2 — Frontend Studio (http://localhost:5173)
 cd frontend
+npm install
 npm run dev
 ```
 
-### Run Backend Tests
+### Option C: Self-Host with Docker (Recommended for Sensitive Documents)
+```bash
+docker build -t pdfx-studio .
+docker run --rm -p 8000:8000 pdfx-studio
+# Open http://localhost:8000
+```
+
+### Run Automated Tests
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 ```
+
+---
+
+## REST API Overview
+
+| Category | Endpoint | Description |
+| :--- | :--- | :--- |
+| **Workspace** | `POST /api/documents/upload` | Upload PDF (with optional decryption password) and start revision session |
+| **Workspace** | `POST /api/documents/sample` | Generate interactive 3-page showcase PDF |
+| **History** | `POST /api/documents/{id}/undo` / `redo` | Step backward or forward across binary PDF revisions |
+| **Pages** | `POST /api/documents/{id}/pages/reorder` | Reorder, duplicate, rotate, delete, crop, or insert pages |
+| **Batch** | `POST /api/batch/merge` & `images-to-pdf` | Multi-PDF merge with page ranges & multi-image PDF compilation |
+| **Forms** | `POST /api/documents/{id}/forms/create` | Create, update, delete, or flatten interactive AcroForm fields |
+| **Text** | `POST /api/documents/{id}/text/edit-span` | Rewrite existing PDF text spans in-place or run global find/replace |
+| **Canvas** | `POST /api/documents/{id}/canvas/apply` | Burn vector text, highlights, shapes, stamps & signatures into PDF |
+| **Security** | `POST /api/documents/{id}/redact` | Permanently scrub content streams via marquees, terms, or PII regexes |
+| **Security** | `POST /api/documents/{id}/export-encrypted` | Export 256-bit AES encrypted PDF with granular permission flags |
+| **Finishing** | `POST /api/documents/{id}/compress` | Apply watermarks, Bates numbers, xref GC, image downsampling & exports |
+
+---
+
+## Responsible Use, Privacy & Ethics
+
+PDFX provides powerful low-level document editing, stream rewriting, decryption, and redaction capabilities. By using, deploying, or contributing to PDFX, please adhere to the following responsible-use principles:
+
+1. **Authorized Documents Only**: Only upload, unlock, edit, redact, or extract assets from documents that you own or have explicit legal permission to process. Do not use password-unlock features to circumvent access controls without authorization.
+2. **Zero Tolerance for Document Forgery**: Never use in-place text editing, metadata modification, stamp overlays, or signature placement to falsify financial statements, invoices, contracts, academic credentials, medical records, government IDs, or legal filings.
+3. **Verify Redactions Before Distribution**: While PDFX uses PyMuPDF's content-stream redaction (`apply_redactions`) rather than superficial visual rectangles, you should **always** verify exported files (test text selection/search, check embedded images, and run **Sanitize All** to strip hidden XMP/Info metadata and thumbnails) before sharing regulated or confidential material (GDPR, HIPAA, legal discovery).
+4. **Public Demo vs. Local Self-Hosting**:
+   - Sessions on the public demo server are stored ephemerally in `/tmp` and automatically purged on expiry or container scale-down, **but you should never upload confidential, proprietary, or PII-containing documents to any shared public demo URL.**
+   - For sensitive or regulated workflows, **self-host PDFX locally** (`docker run -p 8000:8000 pdfx-studio` or `.\start-pdfx.ps1`) so no byte ever leaves your machine.
+5. **No Warranty**: This software is provided *"as is"*, without warranty of any kind. Users assume sole legal and operational responsibility for how modified documents are used and distributed.
+
+---
+
+## Open Source, Contributing & License
+
+Contributions, bug reports, security disclosures, and feature pull requests are welcome!
+
+1. Fork [AsimAftab/PDFX](https://github.com/AsimAftab/PDFX) and create a feature branch (`git checkout -b feat/your-feature`).
+2. Add or update backend tests in `backend/tests/test_pdfx_api.py` and verify `pytest -v` and `npm run build` pass.
+3. Open a Pull Request against `main`.
+
+### Open-Source Acknowledgements & Licensing Notice
+- **PDFX** is open-source software maintained at [github.com/AsimAftab/PDFX](https://github.com/AsimAftab/PDFX).
+- Core PDF processing is powered by **[PyMuPDF](https://github.com/pymupdf/PyMuPDF)** (MuPDF), which is distributed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** (or commercial licensing via Artifex). Any public network deployment or redistribution of PDFX incorporating PyMuPDF must comply with **AGPL-3.0** source-availability terms (satisfied by publishing your source repository, as done here).
+- Browser rendering is powered by **[Mozilla PDF.js](https://github.com/mozilla/pdf.js)** (Apache-2.0), UI icons by **[Lucide](https://lucide.dev)** (ISC), and web API by **[FastAPI](https://fastapi.tiangolo.com)** (MIT).
+

@@ -177,28 +177,20 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
         <header className="launchpad-topbar">
           <div className="brand-cluster">
             <div className="brand-mark">PX</div>
-            <div>
-              <div className="brand-title">PDFX // Studio</div>
-              <div className="brand-sub">PRECISION PDF SURGERY · ACROFORM · STREAM REDACTION</div>
-            </div>
-          </div>
-          <div className="engine-badge">
-            <span className="led-dot" />
-            <span>ENGINE ONLINE · PYMUPDF VECTOR CORE · LOCAL WORKSPACE</span>
+            <div className="brand-title">PDFX</div>
           </div>
         </header>
 
         <div className="launchpad-grid">
           {/* LEFT: PRIMARY INTAKE & STUDIO LAUNCHER */}
           <section className="hero-card">
-            <div className="hero-kicker">INSTRUMENT GRADE · ZERO CLOUD UPLOAD</div>
             <h1 className="hero-headline">
-              Surgical control over every page, form field, and byte stream.
+              Edit, merge, sign, and protect PDFs in one workspace.
             </h1>
             <p className="hero-lead">
-              Inspect and build interactive AcroForms, rewrite existing PDF text spans in-place,
-              merge and crop page decks, scrub confidential content streams permanently, and seal with
-              256-bit AES encryption.
+              Fill and create interactive form fields, edit existing PDF text in-place, organize and
+              crop pages, permanently redact sensitive data, and lock documents with password
+              encryption.
             </p>
 
             <div
@@ -254,24 +246,24 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
 
             <div className="capability-strip">
               <div className="cap-chip">
-                <div className="cap-chip-code">SYS.01 // ACROFORM</div>
+                <div className="cap-chip-code">01 // FORMS</div>
                 <div className="cap-chip-title">Form Editor & Builder</div>
                 <div className="cap-chip-desc">
-                  Fill, inspect, draw new text/checkbox/dropdown fields, or flatten to ink.
+                  Fill, inspect, draw new text, checkbox, and dropdown fields, or flatten to ink.
                 </div>
               </div>
               <div className="cap-chip">
-                <div className="cap-chip-code">SYS.02 // STREAM EDIT</div>
-                <div className="cap-chip-title">In-Place Text & Markup</div>
+                <div className="cap-chip-code">02 // EDIT & SIGN</div>
+                <div className="cap-chip-title">Text, Markup & Signatures</div>
                 <div className="cap-chip-desc">
-                  Click any existing PDF line to rewrite it, or add stamps, shapes & ink signatures.
+                  Click any existing PDF line to rewrite it, or add stamps, shapes & signatures.
                 </div>
               </div>
               <div className="cap-chip">
-                <div className="cap-chip-code">SYS.03 // REDACT & AES</div>
-                <div className="cap-chip-title">True Scrub & Vault</div>
+                <div className="cap-chip-code">03 // PROTECT</div>
+                <div className="cap-chip-title">Redaction & Encryption</div>
                 <div className="cap-chip-desc">
-                  Permanently excise PII glyphs/pixels via regex or marquee + AES-256 lock.
+                  Permanently scrub sensitive text and regions, sanitize metadata, and password-lock.
                 </div>
               </div>
             </div>
