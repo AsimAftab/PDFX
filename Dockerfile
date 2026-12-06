@@ -1,7 +1,7 @@
 # =============================================================================
 # Stage 1: Build Frontend Production Bundle (React + TypeScript + Vite + PDF.js)
 # =============================================================================
-FROM node:22-alpine AS frontend-builder
+FROM node:24-alpine AS frontend-builder
 
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
