@@ -1,16 +1,19 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
   ArrowDown,
   ArrowUp,
   BookOpen,
+  Check,
+  FileArchive,
   FilePlus,
   FileUp,
   LayoutList,
+  Plus,
   RotateCw,
   Trash2,
 } from 'lucide-react';
-import type { DocumentManifest } from '../types/pdfx';
+import type { DocumentManifest, TocEntry } from '../types/pdfx';
 import { PageThumbnail } from './PageThumbnail';
 
 interface PageFilmstripProps {
@@ -23,6 +26,8 @@ interface PageFilmstripProps {
   onDeletePage: (index: number) => void;
   onInsertBlank: (atIndex: number) => void;
   onInsertPdfFile: (file: File) => void;
+  onUpdateToc: (entries: TocEntry[]) => void;
+  onSplitByBookmarks: () => void;
   busy: boolean;
 }
 
@@ -36,11 +41,22 @@ export const PageFilmstrip: React.FC<PageFilmstripProps> = ({
   onDeletePage,
   onInsertBlank,
   onInsertPdfFile,
+  onUpdateToc,
+  onSplitByBookmarks,
   busy,
 }) => {
   const [subTab, setSubTab] = useState<'pages' | 'toc'>('pages');
   const [dragIdx, setDragIdx] = useState<number | null>(null);
+  const [tocDraft, setTocDraft] = useState<TocEntry[]>(manifest.toc);
+  const [tocDirty, setTocDirty] = useState(false);
+  const [newBmTitle, setNewBmTitle] = useState('');
+  const [newBmLevel, setNewBmLevel] = useState(1);
   const mergeInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    setTocDraft(manifest.toc);
+    setTocDirty(false);
+  }, [manifest.doc_id, manifest.revision, manifest.toc]);
 
   const movePage = (idx: number, delta: -1 | 1) => {
     const target = idx + delta;
@@ -207,34 +223,150 @@ export const PageFilmstrip: React.FC<PageFilmstripProps> = ({
           </div>
         </>
       ) : (
-        <div className="filmstrip-list">
-          {manifest.toc.length === 0 ? (
-            <div style={{ color: 'var(--text-muted)', fontSize: 12, padding: 8 }}>
-              No outline bookmarks embedded in this PDF.
+        <div className="filmstrip-list" style={{ gap: 8 }}>
+          {/* ADD BOOKMARK FOR CURRENT PAGE */}
+          <div
+            style={{
+              background: 'var(--bg-panel)',
+              border: '1px solid var(--border-subtle)',
+              borderRadius: 6,
+              padding: 8,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 6,
+            }}
+          >
+            <div className="field-label" style={{ marginBottom: 0 }}>
+              Bookmark Page {activePageIndex + 1}
+            </div>
+            <input
+              className="input"
+              style={{ padding: '5px 8px', fontSize: 11.5 }}
+              placeholder="Chapter / Section title..."
+              value={newBmTitle}
+              onChange={(e) => setNewBmTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && newBmTitle.trim()) {
+                  setTocDraft((prev) => [
+                    ...prev,
+                    {
+                      level: newBmLevel,
+                      title: newBmTitle.trim(),
+                      page_number: activePageIndex + 1,
+                    },
+                  ]);
+                  setNewBmTitle('');
+                  setTocDirty(true);
+                }
+              }}
+            />
+            <div style={{ display: 'flex', gap: 5 }}>
+              <select
+                className="select"
+                style={{ width: 70, padding: '4px 6px', fontSize: 11 }}
+                value={newBmLevel}
+                onChange={(e) => setNewBmLevel(Number(e.target.value))}
+              >
+                <option value={1}>H1</option>
+                <option value={2}>H2</option>
+                <option value={3}>H3</option>
+              </select>
+              <button
+                className="btn btn-sm"
+                style={{ flex: 1 }}
+                disabled={!newBmTitle.trim()}
+                onClick={() => {
+                  setTocDraft((prev) => [
+                    ...prev,
+                    {
+                      level: newBmLevel,
+                      title: newBmTitle.trim(),
+                      page_number: activePageIndex + 1,
+                    },
+                  ]);
+                  setNewBmTitle('');
+                  setTocDirty(true);
+                }}
+              >
+                <Plus size={12} /> Add
+              </button>
+            </div>
+          </div>
+
+          {tocDraft.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', fontSize: 11.5, padding: 6 }}>
+              No bookmarks yet. Add chapters above to build a clickable PDF outline.
             </div>
           ) : (
-            manifest.toc.map((entry, idx) => (
-              <button
+            tocDraft.map((entry, idx) => (
+              <div
                 key={idx}
-                className="btn"
                 style={{
+                  background: 'var(--bg-panel)',
+                  border: '1px solid var(--border-subtle)',
+                  borderRadius: 5,
+                  padding: '6px 8px',
+                  paddingLeft: Math.min(22, 8 + (entry.level - 1) * 7),
+                  display: 'flex',
+                  alignItems: 'center',
                   justifyContent: 'space-between',
-                  paddingLeft: Math.min(28, 10 + (entry.level - 1) * 10),
-                  height: 'auto',
-                  minHeight: 32,
-                  paddingTop: 6,
-                  paddingBottom: 6,
-                  textAlign: 'left',
-                  whiteSpace: 'normal',
+                  gap: 6,
                 }}
-                onClick={() => onSelectPage(Math.max(0, entry.page_number - 1))}
               >
-                <span style={{ fontSize: 12 }}>{entry.title}</span>
-                <span className="mono" style={{ fontSize: 10.5, color: 'var(--accent-signal)' }}>
-                  P.{entry.page_number}
-                </span>
-              </button>
+                <div
+                  style={{ flex: 1, minWidth: 0, cursor: 'pointer' }}
+                  onClick={() => onSelectPage(Math.max(0, entry.page_number - 1))}
+                >
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: entry.level === 1 ? 600 : 400,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                    title={entry.title}
+                  >
+                    {entry.title}
+                  </div>
+                  <div className="mono" style={{ fontSize: 9.5, color: 'var(--text-muted)' }}>
+                    H{entry.level} · Page {entry.page_number}
+                  </div>
+                </div>
+                <button
+                  className="btn btn-icon"
+                  style={{ width: 20, height: 20, border: 'none' }}
+                  onClick={() => {
+                    setTocDraft((prev) => prev.filter((_, i) => i !== idx));
+                    setTocDirty(true);
+                  }}
+                  title="Remove bookmark"
+                >
+                  <Trash2 size={11} />
+                </button>
+              </div>
             ))
+          )}
+
+          {tocDirty && (
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={busy}
+              onClick={() => onUpdateToc(tocDraft)}
+            >
+              <Check size={12} /> Save Outline to PDF
+            </button>
+          )}
+
+          {manifest.toc.length > 0 && !tocDirty && (
+            <button
+              className="btn btn-sm"
+              disabled={busy}
+              onClick={onSplitByBookmarks}
+              title="Split PDF into separate chapter files based on H1 bookmarks"
+            >
+              <FileArchive size={12} /> Split by Chapters (.ZIP)
+            </button>
           )}
         </div>
       )}

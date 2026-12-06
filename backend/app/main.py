@@ -59,7 +59,13 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition", "X-PDFX-Extracted-Count", "X-PDFX-Page-Count"],
+    expose_headers=[
+        "Content-Disposition",
+        "X-PDFX-Extracted-Count",
+        "X-PDFX-Page-Count",
+        "X-PDFX-Table-Count",
+        "X-PDFX-Chapter-Count",
+    ],
 )
 
 store = SessionStore()
@@ -860,6 +866,11 @@ def api_export_text_and_markdown(doc_id: str):
     _get_session_or_404(doc_id)
     current = store.get_current_bytes(doc_id)
     return pdf_engine.extract_markdown_and_text(current)
+
+
+from app.power_routes import router as power_router  # noqa: E402
+
+app.include_router(power_router)
 
 
 # Serve built frontend automatically in production if frontend/dist is present

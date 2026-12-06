@@ -554,7 +554,11 @@ def update_form_fields(pdf_bytes: bytes, req: UpdateFormFieldsRequest) -> bytes:
                     else:
                         w.field_value = False
                 else:
-                    w.field_value = str(match.value)
+                    s_val = str(match.value)
+                    if s_val == "":
+                        w.reset()
+                        doc.xref_set_key(w.xref, "V", "()")
+                    w.field_value = s_val
 
                 flags = int(w.field_flags or 0)
                 if match.read_only is not None:
@@ -973,6 +977,106 @@ def apply_canvas_overlays(pdf_bytes: bytes, req: ApplyCanvasOverlaysRequest) -> 
                     keep_proportion=True,
                     overlay=True,
                 )
+
+            elif item.kind == "ink" and len(item.points) >= 2:
+                pr = page.rect
+                pts = [
+                    fitz.Point(
+                        pr.x0 + max(0.0, min(1.0, float(pt[0]))) * pr.width,
+                        pr.y0 + max(0.0, min(1.0, float(pt[1]))) * pr.height,
+                    )
+                    for pt in item.points
+                    if isinstance(pt, (list, tuple)) and len(pt) >= 2
+                ]
+                if len(pts) >= 2:
+                    page.draw_polyline(
+                        pts,
+                        color=stroke_rgb,
+                        width=max(0.75, item.stroke_width),
+                        stroke_opacity=alpha,
+                        lineCap=1,
+                        lineJoin=1,
+                        overlay=True,
+                    )
+
+            elif item.kind == "qr":
+                import segno
+
+                qr_payload = (item.url or item.text or "https://example.com").strip()
+                qr = segno.make(qr_payload, micro=False)
+                svg_buf = io.BytesIO()
+                qr.save(
+                    svg_buf,
+                    kind="svg",
+                    scale=6,
+                    border=2,
+                    dark=item.color_hex or "#0A0A0A",
+                    light="#FFFFFF",
+                )
+                svg_doc = fitz.open(stream=svg_buf.getvalue(), filetype="svg")
+                try:
+                    qr_pdf = fitz.open("pdf", svg_doc.convert_to_pdf())
+                    try:
+                        page.show_pdf_page(
+                            rect,
+                            qr_pdf,
+                            0,
+                            keep_proportion=True,
+                            overlay=True,
+                        )
+                    finally:
+                        qr_pdf.close()
+                finally:
+                    svg_doc.close()
+
+                if qr_payload.startswith(("http://", "https://", "mailto:")):
+                    page.insert_link(
+                        {
+                            "kind": fitz.LINK_URI,
+                            "from": rect,
+                            "uri": qr_payload,
+                        }
+                    )
+
+            elif item.kind == "link":
+                raw_uri = (item.url or item.text or "").strip()
+                if raw_uri:
+                    if not raw_uri.startswith(("http://", "https://", "mailto:", "tel:")):
+                        raw_uri = f"https://{raw_uri}"
+                    if item.text and item.text.strip() and item.text.strip() != raw_uri:
+                        fontname = resolve_base14_font(item.font_family, item.bold, item.italic)
+                        page.draw_rect(
+                            rect,
+                            color=stroke_rgb,
+                            width=0.75,
+                            stroke_opacity=alpha * 0.55,
+                            overlay=True,
+                        )
+                        page.insert_textbox(
+                            fitz.Rect(rect.x0 + 4, rect.y0 + 2, rect.x1 - 4, rect.y1 - 2),
+                            item.text.strip(),
+                            fontname=fontname,
+                            fontsize=max(7.0, item.font_size),
+                            color=stroke_rgb,
+                            fill_opacity=alpha,
+                            overlay=True,
+                        )
+                    else:
+                        page.draw_line(
+                            fitz.Point(rect.x0, rect.y1 - 1),
+                            fitz.Point(rect.x1, rect.y1 - 1),
+                            color=stroke_rgb,
+                            width=1.0,
+                            stroke_opacity=alpha * 0.65,
+                            overlay=True,
+                        )
+                    page.insert_link(
+                        {
+                            "kind": fitz.LINK_URI,
+                            "from": rect,
+                            "uri": raw_uri,
+                        }
+                    )
 
         return doc.tobytes(garbage=2, deflate=True)
     finally:

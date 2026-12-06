@@ -10,7 +10,9 @@ import {
   FileSpreadsheet,
   FileUp,
   FolderOpen,
+  GitCompare,
   ImagePlus,
+  KeyRound,
   Layers,
   LockOpen,
   Minimize2,
@@ -20,7 +22,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import { ApiError, formatBytes, pdfxApi } from '../api/client';
-import type { DocumentManifest, StudioMode } from '../types/pdfx';
+import type { DocumentManifest, PdfCompareResponse, StudioMode } from '../types/pdfx';
 
 interface LaunchpadProps {
   onOpenManifest: (manifest: DocumentManifest, initialMode?: StudioMode) => void;
@@ -40,7 +42,7 @@ interface StagedImageEntry {
   rotation: number;
 }
 
-type QuickToolTab = 'merge' | 'compress' | 'img2pdf' | 'pdf2img';
+type QuickToolTab = 'img2pdf' | 'pdf2img' | 'compress' | 'merge' | 'compare' | 'unlock';
 
 export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) => {
   const [busy, setBusy] = useState(false);
@@ -85,11 +87,24 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
   const [pdfToImgDpi, setPdfToImgDpi] = useState<number>(150);
   const [pdfToImgRanges, setPdfToImgRanges] = useState('');
 
+  // 5. Compare PDFs Workbench state
+  const [compareFileA, setCompareFileA] = useState<File | null>(null);
+  const [compareFileB, setCompareFileB] = useState<File | null>(null);
+  const [compareResult, setCompareResult] = useState<PdfCompareResponse | null>(null);
+
+  // 6. Unlock & Repair PDF Workbench state
+  const [unlockTargetFile, setUnlockTargetFile] = useState<File | null>(null);
+  const [unlockToolPw, setUnlockToolPw] = useState('');
+  const [unlockedManifest, setUnlockedManifest] = useState<DocumentManifest | null>(null);
+
   const singleFileInputRef = useRef<HTMLInputElement | null>(null);
   const mergeInputRef = useRef<HTMLInputElement | null>(null);
   const compressInputRef = useRef<HTMLInputElement | null>(null);
   const imageInputRef = useRef<HTMLInputElement | null>(null);
   const pdfToImgInputRef = useRef<HTMLInputElement | null>(null);
+  const compareInputARef = useRef<HTMLInputElement | null>(null);
+  const compareInputBRef = useRef<HTMLInputElement | null>(null);
+  const unlockToolInputRef = useRef<HTMLInputElement | null>(null);
   const stagedRef = useRef<StagedImageEntry[]>([]);
   stagedRef.current = stagedImages;
 
@@ -430,14 +445,14 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
           {/* RIGHT: 4-TOOL QUICK WORKBENCH (IMAGE TO PDF, PDF TO IMAGE, COMPRESS, MERGE) */}
           <aside className="batch-column">
             <div className="workbench-panel">
-              {/* TOOL SELECTOR BAR */}
+              {/* TOOL SELECTOR BAR (6 EVERYDAY PRO TOOLS) */}
               <div
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 1fr)',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
                   gap: 5,
                   background: 'var(--bg-void)',
-                  padding: 4,
+                  padding: 5,
                   borderRadius: 6,
                   border: '1px solid var(--border-subtle)',
                   marginBottom: 18,
@@ -449,6 +464,8 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
                     ['pdf2img', 'PDF to Image', FileImage],
                     ['compress', 'Compress PDF', Minimize2],
                     ['merge', 'Merge PDFs', Layers],
+                    ['compare', 'Compare PDFs', GitCompare],
+                    ['unlock', 'Unlock PDF', KeyRound],
                   ] as const
                 ).map(([id, label, Icon]) => {
                   const active = activeTool === id;
@@ -458,9 +475,9 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
                       className={`btn btn-sm ${active ? 'btn-primary' : ''}`}
                       style={{
                         border: 'none',
-                        padding: '0 6px',
+                        padding: '0 8px',
                         fontSize: 11.5,
-                        height: 32,
+                        height: 31,
                       }}
                       onClick={() => setActiveTool(id)}
                     >
@@ -1107,6 +1124,335 @@ export const Launchpad: React.FC<LaunchpadProps> = ({ onOpenManifest, notify }) 
                       Merge & Organize
                     </button>
                   </div>
+                </div>
+              )}
+
+              {/* ============================================================
+                  TAB 5: COMPARE TWO PDFS (VISUAL & TEXT DIFF)
+                  ============================================================ */}
+              {activeTool === 'compare' && (
+                <div>
+                  <div className="workbench-header">
+                    <div className="workbench-title">
+                      <GitCompare size={16} />
+                      Compare PDFs
+                    </div>
+                  </div>
+
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)', marginBottom: 12 }}>
+                    Spot every line and pixel change between two document versions and generate an
+                    annotated Visual Diff PDF.
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 12 }}>
+                    <div
+                      style={{
+                        padding: '14px 10px',
+                        border: '1px dashed var(--border-strong)',
+                        borderRadius: 6,
+                        textAlign: 'center',
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => compareInputARef.current?.click()}
+                    >
+                      <div className="field-label" style={{ marginBottom: 4 }}>
+                        Base / Original PDF
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {compareFileA ? compareFileA.name : 'Select Base PDF...'}
+                      </div>
+                      <input
+                        ref={compareInputARef}
+                        type="file"
+                        accept=".pdf,application/pdf"
+                        hidden
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            setCompareFileA(f);
+                            setCompareResult(null);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
+
+                    <div
+                      style={{
+                        padding: '14px 10px',
+                        border: '1px dashed var(--border-strong)',
+                        borderRadius: 6,
+                        textAlign: 'center',
+                        cursor: 'pointer',
+                      }}
+                      onClick={() => compareInputBRef.current?.click()}
+                    >
+                      <div className="field-label" style={{ marginBottom: 4 }}>
+                        Revised / New PDF
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          fontWeight: 600,
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {compareFileB ? compareFileB.name : 'Select Revised PDF...'}
+                      </div>
+                      <input
+                        ref={compareInputBRef}
+                        type="file"
+                        accept=".pdf,application/pdf"
+                        hidden
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) {
+                            setCompareFileB(f);
+                            setCompareResult(null);
+                          }
+                          e.target.value = '';
+                        }}
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    className="btn btn-primary"
+                    style={{ width: '100%' }}
+                    disabled={busy || !compareFileA || !compareFileB}
+                    onClick={async () => {
+                      if (!compareFileA || !compareFileB) return;
+                      setBusy(true);
+                      try {
+                        const res = await pdfxApi.batchComparePdfs(compareFileA, compareFileB, 120);
+                        setCompareResult(res);
+                        notify(
+                          `Compared ${res.total_pages_compared} page(s) — ${res.changed_pages_count} changed (${res.similarity_pct}% match)`,
+                          'success'
+                        );
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Comparison failed', 'error');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <GitCompare size={14} /> Run Visual & Text Comparison
+                  </button>
+
+                  {compareResult && (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: 12,
+                        background: 'var(--bg-panel)',
+                        border: '1px solid var(--border-strong)',
+                        borderRadius: 6,
+                      }}
+                    >
+                      <div
+                        className="mono"
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: 11.5,
+                          marginBottom: 8,
+                        }}
+                      >
+                        <span>
+                          MATCH: <strong>{compareResult.similarity_pct}%</strong>
+                        </span>
+                        <span>
+                          CHANGED: <strong>{compareResult.changed_pages_count}</strong> /{' '}
+                          {compareResult.total_pages_compared}P
+                        </span>
+                      </div>
+
+                      <div style={{ maxHeight: 110, overflowY: 'auto', marginBottom: 10, fontSize: 11.5 }}>
+                        {compareResult.pages
+                          .filter((p) => p.changed)
+                          .map((p) => (
+                            <div
+                              key={p.page_number}
+                              style={{
+                                padding: '5px 7px',
+                                background: 'var(--bg-void)',
+                                borderRadius: 4,
+                                marginBottom: 5,
+                              }}
+                            >
+                              <div className="mono" style={{ fontWeight: 600 }}>
+                                Page {p.page_number} · {p.pixel_diff_pct}% visual delta
+                              </div>
+                              {p.removed_lines[0] && (
+                                <div style={{ color: 'var(--text-muted)' }}>− {p.removed_lines[0]}</div>
+                              )}
+                              {p.added_lines[0] && (
+                                <div style={{ color: 'var(--text-primary)' }}>+ {p.added_lines[0]}</div>
+                              )}
+                            </div>
+                          ))}
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          className="btn btn-sm btn-primary"
+                          style={{ flex: 1 }}
+                          onClick={() => onOpenManifest(compareResult.diff_manifest, 'canvas')}
+                        >
+                          <FolderOpen size={13} /> Inspect Diff PDF
+                        </button>
+                        <a
+                          className="btn btn-sm"
+                          style={{ flex: 1, textDecoration: 'none' }}
+                          href={pdfxApi.getDocumentFileUrl(
+                            compareResult.diff_doc_id,
+                            compareResult.diff_manifest.revision,
+                            true
+                          )}
+                          download={compareResult.diff_manifest.filename}
+                        >
+                          <Download size={13} /> Download Diff
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* ============================================================
+                  TAB 6: UNLOCK & REPAIR PDF (REMOVE PASSWORD PERMANENTLY)
+                  ============================================================ */}
+              {activeTool === 'unlock' && (
+                <div>
+                  <div className="workbench-header">
+                    <div className="workbench-title">
+                      <KeyRound size={16} />
+                      Unlock & Repair PDF
+                    </div>
+                    <button
+                      className="btn btn-sm"
+                      disabled={busy}
+                      onClick={() => unlockToolInputRef.current?.click()}
+                    >
+                      Choose PDF
+                    </button>
+                    <input
+                      ref={unlockToolInputRef}
+                      type="file"
+                      accept=".pdf,application/pdf"
+                      hidden
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) {
+                          setUnlockTargetFile(f);
+                          setUnlockedManifest(null);
+                        }
+                        e.target.value = '';
+                      }}
+                    />
+                  </div>
+
+                  <div
+                    style={{
+                      margin: '10px 0 12px',
+                      padding: '18px 14px',
+                      border: '1px dashed var(--border-strong)',
+                      borderRadius: 6,
+                      textAlign: 'center',
+                      cursor: 'pointer',
+                    }}
+                    onClick={() => unlockToolInputRef.current?.click()}
+                  >
+                    {unlockTargetFile ? (
+                      <div>
+                        <div style={{ fontWeight: 600 }}>{unlockTargetFile.name}</div>
+                        <div className="mono" style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 3 }}>
+                          {formatBytes(unlockTargetFile.size)}
+                        </div>
+                      </div>
+                    ) : (
+                      <div style={{ color: 'var(--text-secondary)', fontSize: 12.5 }}>
+                        Select a password-locked or damaged PDF to strip restrictions & clean xref streams
+                      </div>
+                    )}
+                  </div>
+
+                  <div style={{ marginBottom: 14 }}>
+                    <label className="field-label">Current Password (If Open-Locked)</label>
+                    <input
+                      type="password"
+                      className="input mono"
+                      value={unlockToolPw}
+                      onChange={(e) => setUnlockToolPw(e.target.value)}
+                      placeholder="Leave blank if only owner-restricted or repairing..."
+                    />
+                  </div>
+
+                  <button
+                    className="btn btn-primary"
+                    style={{ width: '100%' }}
+                    disabled={busy || !unlockTargetFile}
+                    onClick={async () => {
+                      if (!unlockTargetFile) return;
+                      setBusy(true);
+                      try {
+                        const m = await pdfxApi.batchUnlockPdf(unlockTargetFile, unlockToolPw);
+                        setUnlockedManifest(m);
+                        notify(`Unlocked & repaired "${m.filename}"`, 'success');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Unlock failed', 'error');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <LockOpen size={14} /> Remove Password & Repair PDF
+                  </button>
+
+                  {unlockedManifest && (
+                    <div
+                      style={{
+                        marginTop: 12,
+                        padding: 12,
+                        background: 'var(--bg-panel)',
+                        border: '1px solid var(--border-strong)',
+                        borderRadius: 6,
+                        display: 'flex',
+                        gap: 8,
+                      }}
+                    >
+                      <a
+                        className="btn btn-sm btn-primary"
+                        style={{ flex: 1, textDecoration: 'none' }}
+                        href={pdfxApi.getDocumentFileUrl(
+                          unlockedManifest.doc_id,
+                          unlockedManifest.revision,
+                          true
+                        )}
+                        download={unlockedManifest.filename}
+                      >
+                        <Download size={13} /> Download Unlocked PDF
+                      </a>
+                      <button
+                        className="btn btn-sm"
+                        style={{ flex: 1 }}
+                        onClick={() => onOpenManifest(unlockedManifest, 'canvas')}
+                      >
+                        <FolderOpen size={13} /> Open in Studio
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

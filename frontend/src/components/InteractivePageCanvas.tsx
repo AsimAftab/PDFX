@@ -9,10 +9,13 @@ import {
   Eraser,
   Highlighter,
   ImagePlus,
+  Link2,
   Minus,
   MousePointer,
+  Pencil,
   PenTool,
   Plus,
+  QrCode,
   Square,
   Stamp,
   Strikethrough,
@@ -22,6 +25,7 @@ import {
   Underline,
   X,
 } from 'lucide-react';
+import { pdfxApi } from '../api/client';
 import { renderPdfPageToCanvas } from '../utils/pdfjs';
 import type {
   CanvasTool,
@@ -158,6 +162,9 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
     curY: number;
   } | null>(null);
 
+  // Active freehand ink stroke points [[nx, ny], ...]
+  const [activeInkPoints, setActiveInkPoints] = useState<number[][] | null>(null);
+
   // Moving or resizing existing DraftOverlayItem
   const [itemDrag, setItemDrag] = useState<{
     id: string;
@@ -168,6 +175,7 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
     origNy: number;
     origNw: number;
     origNh: number;
+    origPoints?: number[][];
   } | null>(null);
 
   // Selected existing PDF text span for surgical inline editing
@@ -228,10 +236,20 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
         prev.map((it) => {
           if (it.id !== itemDrag.id) return it;
           if (itemDrag.mode === 'move') {
+            const nextNx = Math.max(0, Math.min(1 - it.nw, itemDrag.origNx + dxNorm));
+            const nextNy = Math.max(0, Math.min(1 - it.nh, itemDrag.origNy + dyNorm));
+            const actualDx = nextNx - itemDrag.origNx;
+            const actualDy = nextNy - itemDrag.origNy;
             return {
               ...it,
-              nx: Math.max(0, Math.min(1 - it.nw, itemDrag.origNx + dxNorm)),
-              ny: Math.max(0, Math.min(1 - it.nh, itemDrag.origNy + dyNorm)),
+              nx: nextNx,
+              ny: nextNy,
+              points: itemDrag.origPoints
+                ? itemDrag.origPoints.map(([px, py]) => [
+                    Math.max(0, Math.min(1, px + actualDx)),
+                    Math.max(0, Math.min(1, py + actualDy)),
+                  ])
+                : it.points,
             };
           }
           return {
@@ -259,17 +277,33 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
     return { nx, ny };
   };
 
+  const isInkMode = studioMode === 'canvas' && canvasTool === 'ink';
+
   const isMarqueeMode =
     studioMode === 'redact' ||
     (studioMode === 'forms' && formTool !== 'inspect') ||
     (studioMode === 'canvas' &&
-      ['add-text', 'highlight', 'underline', 'strikeout', 'rect', 'ellipse', 'stamp'].includes(
-        canvasTool
-      ));
+      [
+        'add-text',
+        'highlight',
+        'underline',
+        'strikeout',
+        'rect',
+        'ellipse',
+        'stamp',
+        'qr',
+        'link',
+      ].includes(canvasTool));
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.target !== overlayRef.current) return;
     onSelectOverlayId(null);
+    if (isInkMode) {
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const { nx, ny } = toNormPoint(e);
+      setActiveInkPoints([[nx, ny]]);
+      return;
+    }
     if (!isMarqueeMode) return;
     const { nx, ny } = toNormPoint(e);
     setDragRect({ startX: nx, startY: ny, curX: nx, curY: ny });
@@ -282,12 +316,53 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
       x: Math.round(nx * pageInfo.width_pt * 10) / 10,
       y: Math.round(ny * pageInfo.height_pt * 10) / 10,
     });
+    if (activeInkPoints) {
+      setActiveInkPoints((prev) => (prev ? [...prev, [nx, ny]] : null));
+      return;
+    }
     if (dragRect) {
       setDragRect((prev) => (prev ? { ...prev, curX: nx, curY: ny } : null));
     }
   };
 
   const handleStagePointerUp = () => {
+    if (activeInkPoints) {
+      const pts = activeInkPoints;
+      setActiveInkPoints(null);
+      if (pts.length < 2) return;
+      const xs = pts.map((p) => p[0]);
+      const ys = pts.map((p) => p[1]);
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+      const id = `ink-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const item: DraftOverlayItem = {
+        id,
+        kind: 'ink',
+        page_index: activePageIndex,
+        nx: minX,
+        ny: minY,
+        nw: Math.max(0.015, maxX - minX),
+        nh: Math.max(0.015, maxY - minY),
+        text: 'Freehand Ink',
+        sublabel: '',
+        points: pts,
+        font_family: 'helv',
+        font_size: 12,
+        bold: false,
+        italic: false,
+        color_hex: activeColor,
+        fill_hex: null,
+        stroke_width: 2.5,
+        opacity: 1,
+        rotation: 0,
+        data_url: '',
+      };
+      onChangeDraftOverlays((prev) => [...prev, item]);
+      onSelectOverlayId(id);
+      return;
+    }
     if (!dragRect) return;
     const x0 = Math.min(dragRect.startX, dragRect.curX);
     const y0 = Math.min(dragRect.startY, dragRect.curY);
@@ -380,6 +455,66 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
           fill_hex: null,
           stroke_width: 2,
           opacity: 0.92,
+          rotation: 0,
+          data_url: '',
+        };
+        onChangeDraftOverlays((prev) => [...prev, item]);
+        onSelectOverlayId(id);
+      } else if (canvasTool === 'qr') {
+        if (nw < 0.04) nw = 0.16;
+        if (nh < 0.04) nh = 0.125;
+        const defaultUrl = 'https://github.com/AsimAftab/PDFX';
+        const item: DraftOverlayItem = {
+          id,
+          kind: 'qr',
+          page_index: activePageIndex,
+          nx: Math.min(x0, 1 - nw),
+          ny: Math.min(y0, 1 - nh),
+          nw,
+          nh,
+          text: defaultUrl,
+          sublabel: '',
+          url: defaultUrl,
+          font_family: 'helv',
+          font_size: 10,
+          bold: false,
+          italic: false,
+          color_hex: '#0A0A0A',
+          fill_hex: null,
+          stroke_width: 1,
+          opacity: 1,
+          rotation: 0,
+          data_url: '',
+        };
+        onChangeDraftOverlays((prev) => [...prev, item]);
+        onSelectOverlayId(id);
+        void pdfxApi.getQrPreviewDataUrl(defaultUrl, '#0A0A0A').then((dataUrl) => {
+          onChangeDraftOverlays((prev) =>
+            prev.map((x) => (x.id === id ? { ...x, data_url: dataUrl } : x))
+          );
+        });
+      } else if (canvasTool === 'link') {
+        if (nw < 0.04) nw = 0.28;
+        if (nh < 0.02) nh = 0.038;
+        const item: DraftOverlayItem = {
+          id,
+          kind: 'link',
+          page_index: activePageIndex,
+          nx: Math.min(x0, 1 - nw),
+          ny: Math.min(y0, 1 - nh),
+          nw,
+          nh,
+          text: 'Open Link ↗',
+          sublabel: '',
+          url: 'https://example.com',
+          font_family: 'helv',
+          font_size: 11,
+          bold: true,
+          italic: false,
+          color_hex: activeColor,
+          fill_hex: null,
+          stroke_width: 1,
+          opacity: 1,
           rotation: 0,
           data_url: '',
         };
@@ -485,6 +620,13 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                 <Type size={13} /> Add Text
               </button>
               <button
+                className={`tool-btn ${canvasTool === 'ink' ? 'active' : ''}`}
+                onClick={() => onChangeCanvasTool('ink')}
+                title="Freehand Vector Ink Pen"
+              >
+                <Pencil size={13} /> Ink Pen
+              </button>
+              <button
                 className={`tool-btn ${canvasTool === 'highlight' ? 'active' : ''}`}
                 onClick={() => {
                   onChangeCanvasTool('highlight');
@@ -526,6 +668,20 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                 onClick={() => onChangeCanvasTool('stamp')}
               >
                 <Stamp size={13} /> Stamp
+              </button>
+              <button
+                className={`tool-btn ${canvasTool === 'qr' ? 'active' : ''}`}
+                onClick={() => onChangeCanvasTool('qr')}
+                title="Place Vector QR Code + Clickable Link"
+              >
+                <QrCode size={13} /> QR
+              </button>
+              <button
+                className={`tool-btn ${canvasTool === 'link' ? 'active' : ''}`}
+                onClick={() => onChangeCanvasTool('link')}
+                title="Place Clickable Hyperlink Region"
+              >
+                <Link2 size={13} /> Link
               </button>
               <button className="tool-btn" onClick={onOpenSignaturePad}>
                 <PenTool size={13} /> Sign
@@ -685,7 +841,7 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
             ref={overlayRef}
             className="overlay-layer"
             style={{
-              cursor: isMarqueeMode ? 'crosshair' : 'default',
+              cursor: isMarqueeMode || isInkMode ? 'crosshair' : 'default',
             }}
             onPointerDown={handleStagePointerDown}
             onPointerMove={handleStagePointerMove}
@@ -946,6 +1102,7 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                       origNy: it.ny,
                       origNw: it.nw,
                       origNh: it.nh,
+                      origPoints: it.points,
                     });
                   }}
                 >
@@ -1038,13 +1195,83 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                     </div>
                   )}
 
-                  {(it.kind === 'signature' || it.kind === 'image') && it.data_url && (
-                    <img
-                      src={it.data_url}
-                      alt={it.kind}
-                      draggable={false}
-                      style={{ width: '100%', height: '100%', objectFit: 'contain' }}
-                    />
+                  {(it.kind === 'signature' || it.kind === 'image' || it.kind === 'qr') &&
+                    it.data_url && (
+                      <img
+                        src={it.data_url}
+                        alt={it.kind}
+                        draggable={false}
+                        style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+                      />
+                    )}
+
+                  {it.kind === 'qr' && !it.data_url && (
+                    <div
+                      className="mono"
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        display: 'grid',
+                        placeItems: 'center',
+                        background: '#ffffff',
+                        color: '#0a0a0a',
+                        border: '1.5px solid #0a0a0a',
+                        fontSize: 10,
+                      }}
+                    >
+                      QR
+                    </div>
+                  )}
+
+                  {it.kind === 'link' && (
+                    <div
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        border: `1.5px solid ${it.color_hex}`,
+                        background: 'rgba(255,255,255,0.86)',
+                        color: it.color_hex,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: `${Math.max(9.5, it.font_size * zoom)}px`,
+                        fontWeight: 700,
+                        padding: '0 4px',
+                        overflow: 'hidden',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {it.text || it.url || 'Link ↗'}
+                    </div>
+                  )}
+
+                  {it.kind === 'ink' && it.points && it.points.length >= 2 && (
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        overflow: 'visible',
+                        pointerEvents: 'none',
+                      }}
+                    >
+                      <polyline
+                        fill="none"
+                        stroke={it.color_hex}
+                        strokeWidth={Math.max(1.5, it.stroke_width * 0.9)}
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        opacity={it.opacity}
+                        points={it.points
+                          .map(([px, py]) => {
+                            const rx = ((px - it.nx) / Math.max(it.nw, 0.001)) * 100;
+                            const ry = ((py - it.ny) / Math.max(it.nh, 0.001)) * 100;
+                            return `${rx},${ry}`;
+                          })
+                          .join(' ')}
+                      />
+                    </svg>
                   )}
 
                   {isSel && (
@@ -1252,6 +1479,32 @@ export const InteractivePageCanvas: React.FC<InteractivePageCanvasProps> = ({
                   }}
                 />
               </>
+            )}
+
+            {/* LIVE FREEHAND INK STROKE PREVIEW */}
+            {activeInkPoints && activeInkPoints.length >= 2 && (
+              <svg
+                viewBox="0 0 1000 1000"
+                preserveAspectRatio="none"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  pointerEvents: 'none',
+                }}
+              >
+                <polyline
+                  fill="none"
+                  stroke={activeColor}
+                  strokeWidth={Math.max(2, 3 * zoom)}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  points={activeInkPoints
+                    .map(([px, py]) => `${px * 1000},${py * 1000}`)
+                    .join(' ')}
+                />
+              </svg>
             )}
 
             {/* ACTIVE RUBBER-BAND DRAG PREVIEW */}

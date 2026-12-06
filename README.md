@@ -36,30 +36,32 @@ Pure browser JavaScript PDF writers (`pdf-lib`, `jsPDF`) excel at basic page ass
 
 ## Core Feature Suites
 
-1. **01 · Organize, Merge, Split & Crop**
+1. **01 · Organize, Merge, Split, Impose & De-Spread**
    - **Multi-PDF Merge Workbench** with drag ordering and per-file page-range filtering (e.g. `1-3, 5`).
-   - Light-table drag-and-drop page reordering, sheet duplication, `-90°/+90°` rotation, blank page insertion, in-session PDF merging, subset extraction, and `.zip` splitting (custom page groups, every *N* pages, or single-page burst).
-   - Visual precision page cropping (`top`, `right`, `bottom`, `left` margins in points across one or all pages).
+   - Light-table & sidebar drag-and-drop page reordering, sheet duplication, `-90°/+90°` rotation, blank page insertion, subset extraction, and `.zip` splitting (custom groups, every *N* pages, single-page burst, or **Split by Chapter Bookmarks**).
+   - **N-Up Handout Imposition (`2-Up`, `4-Up`, `6-Up`)**, **Page Size Normalizer** (`ISO A4` / `US Letter`), **2-Page Book & Spread Splitter (`De-Spread`)**, and visual precision page cropping.
+   - **Interactive Bookmark / TOC Builder**: Add, organize, and delete multi-level (`H1`–`H3`) clickable outline bookmarks.
 
-2. **02 · Canvas, In-Place Text Surgery & Signatures**
+2. **02 · Canvas, In-Place Text Surgery, Ink, QR & Signatures**
    - **In-Place Text Rewriting**: Click any existing PDF text line to rewrite or erase it directly in the content stream, or run global Find & Replace across the document.
-   - **Vector Overlays & Markup**: Add draggable/resizable text boxes, highlights, underlines, strikeouts, rectangles/ellipses, prepress stamps (`APPROVED`, `CONFIDENTIAL`, `DRAFT`, `FINAL`, `VOID`, `REVIEWED`), uploaded images, and freehand ink or calligraphic signatures.
+   - **Freehand Vector Ink, QR Codes, Hyperlinks & Stamps**: Draw smooth vector ink strokes (`Ink Pen`), embed scannable vector **QR Codes + Clickable URI Links**, add text boxes, highlights, underlines, strikeouts, shapes, prepress stamps, images, and drawn/calligraphic signatures.
 
-3. **03 · AcroForm Inspector & Interactive Form Builder**
+3. **03 · AcroForm Inspector, Interactive Builder & JSON/CSV Data Bridge**
    - Inspect and edit existing text, multiline, checkbox, and combobox/dropdown AcroForm widgets directly on the sheet or in the Inspector dock.
    - Draw brand-new interactive AcroForm fields (`Text`, `Multiline`, `Checkbox`, `Dropdown`) anywhere on a page, delete widgets, or **Bake / Flatten** forms into static page ink.
+   - **Form Data Bridge**: Export form responses as `.json` or `.csv`, bulk-populate templates from `.json`, or **Reset All Fields** in one click.
 
-4. **04 · True Stream Redaction, AES-256 Vault & Forensic Sanitizer**
+4. **04 · True Stream Redaction, PDF Compare, AES-256 Vault & Unlock**
    - **True Content-Stream Redaction**: Permanently excise underlying glyphs, vector paths, and raster pixels via marquee regions, exact phrases, or PII regex presets (`Email`, `Phone`, `SSN`, `Credit Card`, `IPv4`, `Date`).
-   - **AES-256 Cryptographic Protection**: Export password-locked PDFs with granular `Print`, `Copy`, `Form Fill`, and `Annotate` permission flags, and unlock password-protected PDFs when authorized.
-   - **Metadata & Forensic Sanitizer**: Edit standard PDF Info fields (`Title`, `Author`, `Subject`, `Keywords`) or strip Info dictionaries, XMP XML streams, embedded JavaScript, attachments, and thumbnails in one click.
+   - **PDF Visual & Text Compare**: Compare two PDF versions to inspect line-by-line text diffs and generate an annotated **Visual Diff PDF**.
+   - **AES-256 Lock, Unlock & Forensic Sanitizer**: Export password-locked PDFs with granular permissions, permanently remove passwords from authorized PDFs (**Unlock & Repair**), edit PDF Info metadata, or strip hidden XMP/JS/thumbnails.
 
-5. **05 · Finishing, Compression, Scan Enhancement & Conversions**
-   - Diagonal, security-tiled, header, or footer vector watermarks with configurable angle, opacity, and size.
-   - Dynamic Bates / page numbering (`Page {n} of {total}`, custom start index, optional cover-page skip).
+5. **05 · Finishing, Table Extractor, 6-Zone Bates, Scan Enhancer & Reader Themes**
+   - **Smart Table Extractor**: Automatically detect structured PDF tables and export them as `.csv`, Markdown, or `.zip` spreadsheets.
+   - **6-Zone Header, Footer & Bates Numbering**: Simultaneous `Top/Bottom` × `Left/Center/Right` stamps supporting `{page}`, `{total}`, `{date}`, `{filename}`, and `{bates}` tokens, plus diagonal/tiled vector watermarks.
    - **Compress PDF**: Font subsetting, unused xref garbage collection, stream deflation, optional grayscale conversion, and configurable DPI/JPEG downsampling (`Balanced`, `Max Shrink`, `B&W Compact`, `Lossless`).
    - **Image to PDF + Scan Enhancer & Auto-Straightener**: Visual drag-and-drop image reordering, per-image rotation, EXIF orientation normalization, automatic uniform Portrait/Landscape straightening of sideways scans, and document clarity filters (`Magic Scan`, `Crisp B&W`, `Vivid`).
-   - **PDF to Image & Asset Extraction**: Direct single-page or multi-page **PDF → PNG/JPG** export (`96`/`150`/`300` DPI with optional page ranges), **Embedded Raster Asset Extractor**, and **Markdown / Plain Text Extractor**.
+   - **PDF to Image & Reader Editions**: Direct single-page or multi-page **PDF → PNG/JPG** export (`96`/`150`/`300` DPI), **Night Dark Mode / Warm Sepia / Toner-Saver** reader conversions, **Embedded Asset Extractor**, and **Markdown / Plain Text Extractor**.
 
 ---
 

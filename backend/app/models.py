@@ -235,6 +235,9 @@ class CanvasOverlayItem(BaseModel):
         "stamp",
         "image",
         "signature",
+        "ink",
+        "qr",
+        "link",
     ]
     page_index: int
     nx: float
@@ -243,11 +246,13 @@ class CanvasOverlayItem(BaseModel):
     nh: float
     text: str = ""
     sublabel: str = ""
+    url: str = ""
+    points: list[list[float]] = Field(default_factory=list)
     font_family: Literal["helv", "tiro", "cour"] = "helv"
     font_size: float = 14.0
     bold: bool = False
     italic: bool = False
-    color_hex: str = "#FF4F1F"
+    color_hex: str = "#111111"
     fill_hex: Optional[str] = None
     stroke_width: float = 2.0
     opacity: float = 1.0
@@ -361,3 +366,85 @@ class EnhanceScansRequest(BaseModel):
     enhance_mode: Literal["none", "magic_scan", "crisp_bw", "vivid"] = "magic_scan"
     dpi: int = Field(default=180, ge=96, le=300)
     page_indices: Optional[list[int]] = None
+
+
+# --- Everyday Pro Suite Schemas (10 Market-Beating Features) ---
+
+class NUpRequest(BaseModel):
+    pages_per_sheet: Literal[2, 4, 6] = 2
+    paper_size: Literal["a4", "letter"] = "a4"
+    orientation: Literal["landscape", "portrait"] = "landscape"
+    margin_pt: float = Field(default=20.0, ge=0.0, le=72.0)
+    draw_border: bool = True
+
+
+class NormalizePageSizeRequest(BaseModel):
+    target_size: Literal["a4", "letter"] = "a4"
+    orientation: Literal["auto", "portrait", "landscape"] = "auto"
+    margin_pt: float = Field(default=0.0, ge=0.0, le=72.0)
+
+
+class DeSpreadRequest(BaseModel):
+    axis: Literal["vertical", "horizontal"] = "vertical"
+    reading_order: Literal["ltr", "rtl"] = "ltr"
+    split_ratio: float = Field(default=0.5, ge=0.25, le=0.75)
+    only_wide_pages: bool = False
+    page_indices: Optional[list[int]] = None
+
+
+class UpdateTocRequest(BaseModel):
+    entries: list[TocEntry] = Field(default_factory=list)
+
+
+class HeaderFooterZoneRequest(BaseModel):
+    header_left: str = ""
+    header_center: str = ""
+    header_right: str = ""
+    footer_left: str = ""
+    footer_center: str = ""
+    footer_right: str = ""
+    bates_prefix: str = "DOC-"
+    bates_start: int = 1
+    bates_digits: int = Field(default=4, ge=1, le=10)
+    font_size: float = Field(default=9.0, ge=6.0, le=24.0)
+    color_hex: str = "#333333"
+    margin_pt: float = Field(default=24.0, ge=10.0, le=72.0)
+    skip_first_page: bool = False
+
+
+class ImportFormDataRequest(BaseModel):
+    values: dict[str, Union[str, bool]] = Field(default_factory=dict)
+    flatten: bool = False
+
+
+class ReaderThemeRequest(BaseModel):
+    theme: Literal["dark", "sepia", "grayscale_print"] = "dark"
+    dpi: int = Field(default=150, ge=96, le=240)
+
+
+class ExtractedTableItem(BaseModel):
+    table_index: int
+    page_number: int
+    row_count: int
+    col_count: int
+    rows: list[list[str]]
+    csv: str
+    markdown: str
+
+
+class PdfDiffPageSummary(BaseModel):
+    page_number: int
+    changed: bool
+    pixel_diff_pct: float
+    added_lines: list[str]
+    removed_lines: list[str]
+
+
+class PdfCompareResponse(BaseModel):
+    diff_doc_id: str
+    diff_manifest: DocumentManifest
+    total_pages_compared: int
+    changed_pages_count: int
+    similarity_pct: float
+    pages: list[PdfDiffPageSummary]
+

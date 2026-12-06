@@ -3,8 +3,11 @@ import type {
   DocumentMetadata,
   DraftOverlayItem,
   DraftRedactionBox,
+  ExtractedTableItem,
+  PdfCompareResponse,
   RegexPreset,
   TextSpanInfo,
+  TocEntry,
 } from '../types/pdfx';
 
 export class ApiError extends Error {
@@ -611,5 +614,196 @@ export const pdfxApi = {
   }> {
     const res = await fetch(`/api/documents/${docId}/export/text`);
     return parseResponse(res);
+  },
+
+  // --- Everyday Pro Suite APIs ---
+  async extractTables(docId: string, ranges = ''): Promise<ExtractedTableItem[]> {
+    const params = new URLSearchParams();
+    if (ranges.trim()) params.set('ranges', ranges.trim());
+    const res = await fetch(`/api/documents/${docId}/tables?${params}`);
+    return parseResponse<ExtractedTableItem[]>(res);
+  },
+
+  async downloadTablesCsvZip(docId: string, outName: string, ranges = ''): Promise<number> {
+    const params = new URLSearchParams();
+    if (ranges.trim()) params.set('ranges', ranges.trim());
+    const res = await fetch(`/api/documents/${docId}/export/tables-zip?${params}`);
+    if (!res.ok) await parseResponse(res);
+    const count = Number(res.headers.get('X-PDFX-Table-Count') || '0');
+    const blob = await res.blob();
+    triggerBlobDownload(blob, outName);
+    return count;
+  },
+
+  async batchComparePdfs(fileA: File, fileB: File, dpi = 120): Promise<PdfCompareResponse> {
+    const fd = new FormData();
+    fd.append('file_a', fileA);
+    fd.append('file_b', fileB);
+    fd.append('dpi', String(dpi));
+    const res = await fetch('/api/batch/compare', { method: 'POST', body: fd });
+    return parseResponse<PdfCompareResponse>(res);
+  },
+
+  async compareCurrentDocument(docId: string, fileB: File, dpi = 120): Promise<PdfCompareResponse> {
+    const fd = new FormData();
+    fd.append('file_b', fileB);
+    fd.append('dpi', String(dpi));
+    const res = await fetch(`/api/documents/${docId}/compare`, { method: 'POST', body: fd });
+    return parseResponse<PdfCompareResponse>(res);
+  },
+
+  async batchUnlockPdf(file: File, password = ''): Promise<DocumentManifest> {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('password', password);
+    const res = await fetch('/api/batch/unlock', { method: 'POST', body: fd });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async imposeNUp(
+    docId: string,
+    payload: {
+      pages_per_sheet: 2 | 4 | 6;
+      paper_size: 'a4' | 'letter';
+      orientation: 'landscape' | 'portrait';
+      margin_pt: number;
+      draw_border: boolean;
+    }
+  ): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/pages/nup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async normalizePageSizes(
+    docId: string,
+    payload: {
+      target_size: 'a4' | 'letter';
+      orientation: 'auto' | 'portrait' | 'landscape';
+      margin_pt: number;
+    }
+  ): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/pages/normalize-size`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async despreadBookScans(
+    docId: string,
+    payload: {
+      axis: 'vertical' | 'horizontal';
+      reading_order: 'ltr' | 'rtl';
+      split_ratio: number;
+      only_wide_pages: boolean;
+      page_indices?: number[];
+    }
+  ): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/pages/despread`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async getQrPreviewDataUrl(text: string, dark = '#0A0A0A'): Promise<string> {
+    const params = new URLSearchParams({ text, dark });
+    const res = await fetch(`/api/utils/qr-preview?${params}`);
+    const body = await parseResponse<{ data_url: string }>(res);
+    return body.data_url;
+  },
+
+  async updateToc(docId: string, entries: TocEntry[]): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/toc`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ entries }),
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async downloadSplitByBookmarksZip(docId: string, outName: string, maxLevel = 1): Promise<number> {
+    const params = new URLSearchParams({ max_level: String(maxLevel) });
+    const res = await fetch(`/api/documents/${docId}/split-bookmarks-zip?${params}`);
+    if (!res.ok) await parseResponse(res);
+    const count = Number(res.headers.get('X-PDFX-Chapter-Count') || '0');
+    const blob = await res.blob();
+    triggerBlobDownload(blob, outName);
+    return count;
+  },
+
+  async applyMultiZoneHeadersFooters(
+    docId: string,
+    payload: {
+      header_left: string;
+      header_center: string;
+      header_right: string;
+      footer_left: string;
+      footer_center: string;
+      footer_right: string;
+      bates_prefix: string;
+      bates_start: number;
+      bates_digits: number;
+      font_size: number;
+      color_hex: string;
+      margin_pt: number;
+      skip_first_page: boolean;
+    }
+  ): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/headers-footers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async exportFormData(docId: string): Promise<{
+    values: Record<string, string | boolean>;
+    fields: Array<{ name: string; page: number; type: string; value: string | boolean }>;
+    csv: string;
+    json: string;
+  }> {
+    const res = await fetch(`/api/documents/${docId}/forms/export-data`);
+    return parseResponse(res);
+  },
+
+  async importFormData(
+    docId: string,
+    values: Record<string, string | boolean>,
+    flatten = false
+  ): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/forms/import-data`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ values, flatten }),
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async resetFormFields(docId: string): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/forms/reset`, {
+      method: 'POST',
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async convertReaderTheme(
+    docId: string,
+    theme: 'dark' | 'sepia' | 'grayscale_print',
+    dpi = 150
+  ): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/reader-theme`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme, dpi }),
+    });
+    return parseResponse<DocumentManifest>(res);
   },
 };

@@ -1,22 +1,30 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Columns2,
   Copy,
+  Database,
   Download,
   FileArchive,
   FileCode2,
   FileText,
   Flame,
+  Grid2x2,
   Hash,
   ImageDown,
   Lock,
+  Maximize2,
   Minimize2,
+  Moon,
+  RotateCcw,
   Scissors,
   Search,
   ShieldAlert,
   Sparkles,
   Stamp,
+  Table2,
   Trash2,
+  Upload,
   Wand2,
 } from 'lucide-react';
 import { formatBytes, pdfxApi, triggerBlobDownload } from '../api/client';
@@ -25,6 +33,7 @@ import type {
   DocumentManifest,
   DraftOverlayItem,
   DraftRedactionBox,
+  ExtractedTableItem,
   FormFieldInfo,
   RegexPreset,
   StudioMode,
@@ -187,6 +196,36 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     char_count: number;
   } | null>(null);
   const [textModalTab, setTextModalTab] = useState<'markdown' | 'plain'>('markdown');
+
+  // Everyday Pro Suite state
+  const [nupCount, setNupCount] = useState<2 | 4 | 6>(2);
+  const [nupPaper, setNupPaper] = useState<'a4' | 'letter'>('a4');
+  const [nupOrient, setNupOrient] = useState<'landscape' | 'portrait'>('landscape');
+  const [nupBorder, setNupBorder] = useState(true);
+
+  const [normSize, setNormSize] = useState<'a4' | 'letter'>('a4');
+  const [normOrient, setNormOrient] = useState<'auto' | 'portrait' | 'landscape'>('auto');
+
+  const [despreadAxis, setDespreadAxis] = useState<'vertical' | 'horizontal'>('vertical');
+  const [despreadOrder, setDespreadOrder] = useState<'ltr' | 'rtl'>('ltr');
+  const [despreadWideOnly, setDespreadWideOnly] = useState(true);
+
+  const [hfHeaderLeft, setHfHeaderLeft] = useState('{filename}');
+  const [hfHeaderCenter, setHfHeaderCenter] = useState('');
+  const [hfHeaderRight, setHfHeaderRight] = useState('{bates}');
+  const [hfFooterLeft, setHfFooterLeft] = useState('{date}');
+  const [hfFooterCenter, setHfFooterCenter] = useState('');
+  const [hfFooterRight, setHfFooterRight] = useState('Page {page} of {total}');
+  const [batesPrefix, setBatesPrefix] = useState('DOC-');
+  const [batesStart, setBatesStart] = useState(1);
+
+  const [readerTheme, setReaderTheme] = useState<'dark' | 'sepia' | 'grayscale_print'>('dark');
+
+  const [extractedTablesModal, setExtractedTablesModal] = useState<ExtractedTableItem[] | null>(
+    null
+  );
+  const [activeTableIdx, setActiveTableIdx] = useState(0);
+  const formJsonInputRef = useRef<HTMLInputElement | null>(null);
 
   const selectedOverlay = draftOverlays.find((x) => x.id === selectedOverlayId) || null;
   const sizeDelta = manifest.file_size_bytes - manifest.original_size_bytes;
@@ -360,6 +399,207 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </button>
               </div>
             </div>
+
+            {/* N-UP HANDOUT IMPOSITION */}
+            <div className="inspector-section">
+              <div className="section-heading">
+                <span>N-Up Handout Layout</span>
+                <Grid2x2 size={14} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6, marginBottom: 8 }}>
+                {([2, 4, 6] as const).map((cnt) => (
+                  <button
+                    key={cnt}
+                    className={`btn btn-sm ${nupCount === cnt ? 'btn-primary' : ''}`}
+                    onClick={() => setNupCount(cnt)}
+                  >
+                    {cnt}-Up
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+                <select
+                  className="select"
+                  value={nupPaper}
+                  onChange={(e) => setNupPaper(e.target.value as 'a4' | 'letter')}
+                >
+                  <option value="a4">ISO A4</option>
+                  <option value="letter">US Letter</option>
+                </select>
+                <select
+                  className="select"
+                  value={nupOrient}
+                  onChange={(e) => setNupOrient(e.target.value as 'landscape' | 'portrait')}
+                >
+                  <option value="landscape">Landscape</option>
+                  <option value="portrait">Portrait</option>
+                </select>
+              </div>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  fontSize: 12,
+                  marginBottom: 10,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={nupBorder}
+                  onChange={(e) => setNupBorder(e.target.checked)}
+                />
+                Draw hairline frame around each slide
+              </label>
+              <button
+                className="btn"
+                style={{ width: '100%' }}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const nextM = await pdfxApi.imposeNUp(manifest.doc_id, {
+                      pages_per_sheet: nupCount,
+                      paper_size: nupPaper,
+                      orientation: nupOrient,
+                      margin_pt: 20,
+                      draw_border: nupBorder,
+                    });
+                    onManifestUpdated(nextM, `Arranged ${nupCount}-Up handout sheets`);
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'N-Up failed', 'error');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Apply {nupCount}-Up Sheet Layout
+              </button>
+            </div>
+
+            {/* STANDARDIZE MIXED PAGE SIZES */}
+            <div className="inspector-section">
+              <div className="section-heading">
+                <span>Standardize Page Sizes</span>
+                <Maximize2 size={14} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10 }}>
+                <select
+                  className="select"
+                  value={normSize}
+                  onChange={(e) => setNormSize(e.target.value as 'a4' | 'letter')}
+                >
+                  <option value="a4">Target: ISO A4</option>
+                  <option value="letter">Target: US Letter</option>
+                </select>
+                <select
+                  className="select"
+                  value={normOrient}
+                  onChange={(e) =>
+                    setNormOrient(e.target.value as 'auto' | 'portrait' | 'landscape')
+                  }
+                >
+                  <option value="auto">Auto Orient</option>
+                  <option value="portrait">Force Portrait</option>
+                  <option value="landscape">Force Landscape</option>
+                </select>
+              </div>
+              <button
+                className="btn"
+                style={{ width: '100%' }}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const nextM = await pdfxApi.normalizePageSizes(manifest.doc_id, {
+                      target_size: normSize,
+                      orientation: normOrient,
+                      margin_pt: 0,
+                    });
+                    onManifestUpdated(
+                      nextM,
+                      `Normalized all ${nextM.page_count} page(s) to ${normSize.toUpperCase()}`
+                    );
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Normalize failed', 'error');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Scale All Pages to {normSize.toUpperCase()}
+              </button>
+            </div>
+
+            {/* DE-SPREAD 2-PAGE BOOK SCANS */}
+            <div className="inspector-section">
+              <div className="section-heading">
+                <span>Split 2-Page Book Spreads</span>
+                <Columns2 size={14} />
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
+                <select
+                  className="select"
+                  value={despreadAxis}
+                  onChange={(e) => setDespreadAxis(e.target.value as 'vertical' | 'horizontal')}
+                >
+                  <option value="vertical">Vertical Center Cut</option>
+                  <option value="horizontal">Horizontal Center Cut</option>
+                </select>
+                <select
+                  className="select"
+                  value={despreadOrder}
+                  onChange={(e) => setDespreadOrder(e.target.value as 'ltr' | 'rtl')}
+                >
+                  <option value="ltr">Left → Right</option>
+                  <option value="rtl">Right → Left</option>
+                </select>
+              </div>
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 7,
+                  fontSize: 12,
+                  marginBottom: 10,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={despreadWideOnly}
+                  onChange={(e) => setDespreadWideOnly(e.target.checked)}
+                />
+                Only split wide spread pages (keep single pages intact)
+              </label>
+              <button
+                className="btn"
+                style={{ width: '100%' }}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const nextM = await pdfxApi.despreadBookScans(manifest.doc_id, {
+                      axis: despreadAxis,
+                      reading_order: despreadOrder,
+                      split_ratio: 0.5,
+                      only_wide_pages: despreadWideOnly,
+                    });
+                    onManifestUpdated(
+                      nextM,
+                      `De-spread complete (${nextM.page_count} total pages)`
+                    );
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'De-spread failed', 'error');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Split Spreads into Single Pages
+              </button>
+            </div>
           </>
         )}
 
@@ -374,7 +614,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <span>Selected {selectedOverlay.kind.toUpperCase()} Element</span>
                 </div>
 
-                {(selectedOverlay.kind === 'text' || selectedOverlay.kind === 'stamp') && (
+                {(selectedOverlay.kind === 'text' ||
+                  selectedOverlay.kind === 'stamp' ||
+                  selectedOverlay.kind === 'link') && (
                   <div style={{ marginBottom: 10 }}>
                     <label className="field-label">Content / Label</label>
                     <textarea
@@ -387,6 +629,63 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                           prev.map((x) => (x.id === selectedOverlay.id ? { ...x, text: v } : x))
                         );
                       }}
+                    />
+                  </div>
+                )}
+
+                {(selectedOverlay.kind === 'qr' || selectedOverlay.kind === 'link') && (
+                  <div style={{ marginBottom: 10 }}>
+                    <label className="field-label">
+                      {selectedOverlay.kind === 'qr' ? 'QR Code URL / Text' : 'Destination URL'}
+                    </label>
+                    <input
+                      className="input mono"
+                      value={selectedOverlay.url || ''}
+                      placeholder="https://..."
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        const targetId = selectedOverlay.id;
+                        onChangeDraftOverlays((prev) =>
+                          prev.map((x) => (x.id === targetId ? { ...x, url: v } : x))
+                        );
+                        if (selectedOverlay.kind === 'qr' && v.trim()) {
+                          void pdfxApi
+                            .getQrPreviewDataUrl(v.trim(), selectedOverlay.color_hex)
+                            .then((dataUrl) => {
+                              onChangeDraftOverlays((prev) =>
+                                prev.map((x) =>
+                                  x.id === targetId ? { ...x, data_url: dataUrl } : x
+                                )
+                              );
+                            });
+                        }
+                      }}
+                    />
+                  </div>
+                )}
+
+                {(selectedOverlay.kind === 'ink' ||
+                  selectedOverlay.kind === 'rect' ||
+                  selectedOverlay.kind === 'ellipse') && (
+                  <div style={{ marginBottom: 10 }}>
+                    <label className="field-label">
+                      Stroke Width ({selectedOverlay.stroke_width} pt)
+                    </label>
+                    <input
+                      type="range"
+                      min={1}
+                      max={10}
+                      step={0.5}
+                      value={selectedOverlay.stroke_width}
+                      onChange={(e) => {
+                        const w = Number(e.target.value);
+                        onChangeDraftOverlays((prev) =>
+                          prev.map((x) =>
+                            x.id === selectedOverlay.id ? { ...x, stroke_width: w } : x
+                          )
+                        );
+                      }}
+                      style={{ width: '100%' }}
                     />
                   </div>
                 )}
@@ -795,6 +1094,119 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </div>
               )}
             </div>
+
+            {/* ACROFORM JSON / CSV DATA BRIDGE */}
+            {manifest.fields.length > 0 && (
+              <div className="inspector-section">
+                <div className="section-heading">
+                  <span>Form Data Bridge (JSON / CSV)</span>
+                  <Database size={14} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 8 }}>
+                  <button
+                    className="btn btn-sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const data = await pdfxApi.exportFormData(manifest.doc_id);
+                        triggerBlobDownload(
+                          new Blob([data.json], { type: 'application/json' }),
+                          manifest.filename.replace(/\.pdf$/i, '') + '_form_data.json'
+                        );
+                        notify('Exported form responses as JSON', 'success');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Export failed', 'error');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <Download size={12} /> Export JSON
+                  </button>
+                  <button
+                    className="btn btn-sm"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const data = await pdfxApi.exportFormData(manifest.doc_id);
+                        triggerBlobDownload(
+                          new Blob([data.csv], { type: 'text/csv;charset=utf-8' }),
+                          manifest.filename.replace(/\.pdf$/i, '') + '_form_data.csv'
+                        );
+                        notify('Exported form responses as CSV', 'success');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Export failed', 'error');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <Download size={12} /> Export CSV
+                  </button>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                  <button
+                    className="btn btn-sm btn-cyan"
+                    disabled={busy}
+                    onClick={() => formJsonInputRef.current?.click()}
+                  >
+                    <Upload size={12} /> Import JSON
+                  </button>
+                  <button
+                    className="btn btn-sm btn-danger"
+                    disabled={busy}
+                    onClick={async () => {
+                      setBusy(true);
+                      try {
+                        const nextM = await pdfxApi.resetFormFields(manifest.doc_id);
+                        onManifestUpdated(nextM, 'Cleared & reset all form fields');
+                      } catch (err) {
+                        notify(err instanceof Error ? err.message : 'Reset failed', 'error');
+                      } finally {
+                        setBusy(false);
+                      }
+                    }}
+                  >
+                    <RotateCcw size={12} /> Reset Fields
+                  </button>
+                  <input
+                    ref={formJsonInputRef}
+                    type="file"
+                    accept=".json,application/json"
+                    hidden
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = async () => {
+                        try {
+                          const parsed = JSON.parse(String(reader.result || '{}'));
+                          const values =
+                            parsed && typeof parsed === 'object' && 'values' in parsed
+                              ? parsed.values
+                              : parsed;
+                          setBusy(true);
+                          const nextM = await pdfxApi.importFormData(manifest.doc_id, values);
+                          onManifestUpdated(nextM, 'Imported JSON form values');
+                        } catch (err) {
+                          notify(
+                            err instanceof Error ? err.message : 'Invalid JSON file',
+                            'error'
+                          );
+                        } finally {
+                          setBusy(false);
+                        }
+                      };
+                      reader.readAsText(file);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </>
         )}
 
@@ -1190,47 +1602,90 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               </button>
             </div>
 
-            {/* BATES / PAGE NUMBERING */}
+            {/* 6-ZONE HEADER, FOOTER & BATES SUITE */}
             <div className="inspector-section">
               <div className="section-heading">
-                <span>Bates & Page Numbering</span>
-                <Hash size={14} color="var(--accent-cyan)" />
+                <span>Headers, Footers & Bates</span>
+                <Hash size={14} />
               </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 78px', gap: 8 }}>
+
+              <div style={{ fontSize: 11, color: 'var(--text-muted)', marginBottom: 8 }}>
+                Tokens: <span className="mono">{'{page}'}</span>,{' '}
+                <span className="mono">{'{total}'}</span>,{' '}
+                <span className="mono">{'{date}'}</span>,{' '}
+                <span className="mono">{'{filename}'}</span>,{' '}
+                <span className="mono">{'{bates}'}</span>
+              </div>
+
+              <label className="field-label">Header (Left / Center / Right)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 5, marginBottom: 8 }}>
+                <input
+                  className="input mono"
+                  style={{ fontSize: 11, padding: '5px 6px' }}
+                  placeholder="Left"
+                  value={hfHeaderLeft}
+                  onChange={(e) => setHfHeaderLeft(e.target.value)}
+                />
+                <input
+                  className="input mono"
+                  style={{ fontSize: 11, padding: '5px 6px' }}
+                  placeholder="Center"
+                  value={hfHeaderCenter}
+                  onChange={(e) => setHfHeaderCenter(e.target.value)}
+                />
+                <input
+                  className="input mono"
+                  style={{ fontSize: 11, padding: '5px 6px' }}
+                  placeholder="Right"
+                  value={hfHeaderRight}
+                  onChange={(e) => setHfHeaderRight(e.target.value)}
+                />
+              </div>
+
+              <label className="field-label">Footer (Left / Center / Right)</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 5, marginBottom: 8 }}>
+                <input
+                  className="input mono"
+                  style={{ fontSize: 11, padding: '5px 6px' }}
+                  placeholder="Left"
+                  value={hfFooterLeft}
+                  onChange={(e) => setHfFooterLeft(e.target.value)}
+                />
+                <input
+                  className="input mono"
+                  style={{ fontSize: 11, padding: '5px 6px' }}
+                  placeholder="Center"
+                  value={hfFooterCenter}
+                  onChange={(e) => setHfFooterCenter(e.target.value)}
+                />
+                <input
+                  className="input mono"
+                  style={{ fontSize: 11, padding: '5px 6px' }}
+                  placeholder="Right"
+                  value={hfFooterRight}
+                  onChange={(e) => setHfFooterRight(e.target.value)}
+                />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 84px', gap: 8 }}>
                 <div>
-                  <label className="field-label">Anchor Position</label>
-                  <select
-                    className="select"
-                    value={pnPosition}
-                    onChange={(e) => setPnPosition(e.target.value as typeof pnPosition)}
-                  >
-                    <option value="bottom-right">Bottom Right</option>
-                    <option value="bottom-center">Bottom Center</option>
-                    <option value="bottom-left">Bottom Left</option>
-                    <option value="top-right">Top Right</option>
-                    <option value="top-center">Top Center</option>
-                    <option value="top-left">Top Left</option>
-                  </select>
+                  <label className="field-label">Bates Prefix</label>
+                  <input
+                    className="input mono"
+                    value={batesPrefix}
+                    onChange={(e) => setBatesPrefix(e.target.value)}
+                  />
                 </div>
                 <div>
                   <label className="field-label">Start #</label>
                   <input
                     type="number"
                     className="input mono"
-                    value={pnStart}
-                    onChange={(e) => setPnStart(Number(e.target.value))}
+                    value={batesStart}
+                    onChange={(e) => setBatesStart(Number(e.target.value))}
                   />
                 </div>
               </div>
-
-              <label className="field-label" style={{ marginTop: 8 }}>
-                Template ({'{n}'}, {'{total}'})
-              </label>
-              <input
-                className="input mono"
-                value={pnTemplate}
-                onChange={(e) => setPnTemplate(e.target.value)}
-              />
 
               <label
                 style={{
@@ -1257,24 +1712,30 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onClick={async () => {
                   setBusy(true);
                   try {
-                    const nextM = await pdfxApi.applyPageNumbers(manifest.doc_id, {
-                      position: pnPosition,
-                      format_template: pnTemplate,
-                      start_number: pnStart,
-                      font_size: 9.5,
-                      color_hex: '#334155',
-                      margin_pt: 26,
+                    const nextM = await pdfxApi.applyMultiZoneHeadersFooters(manifest.doc_id, {
+                      header_left: hfHeaderLeft,
+                      header_center: hfHeaderCenter,
+                      header_right: hfHeaderRight,
+                      footer_left: hfFooterLeft,
+                      footer_center: hfFooterCenter,
+                      footer_right: hfFooterRight,
+                      bates_prefix: batesPrefix,
+                      bates_start: batesStart,
+                      bates_digits: 4,
+                      font_size: 9,
+                      color_hex: '#262626',
+                      margin_pt: 24,
                       skip_first_page: pnSkipFirst,
                     });
-                    onManifestUpdated(nextM, 'Imprinted page numbers');
+                    onManifestUpdated(nextM, 'Imprinted multi-zone headers & footers');
                   } catch (err) {
-                    notify(err instanceof Error ? err.message : 'Page numbering failed', 'error');
+                    notify(err instanceof Error ? err.message : 'Header/Footer failed', 'error');
                   } finally {
                     setBusy(false);
                   }
                 }}
               >
-                Imprint Page Numbers
+                Imprint Headers, Footers & Bates
               </button>
             </div>
 
@@ -1636,6 +2097,29 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </button>
 
                 <button
+                  className="btn"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const tables = await pdfxApi.extractTables(manifest.doc_id);
+                      if (tables.length === 0) {
+                        notify('No structured tables detected in this PDF.', 'info');
+                      } else {
+                        setActiveTableIdx(0);
+                        setExtractedTablesModal(tables);
+                      }
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Table scan failed', 'error');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <Table2 size={14} /> Extract Tables → CSV / Markdown
+                </button>
+
+                <button
                   className="btn btn-primary"
                   disabled={busy}
                   onClick={async () => {
@@ -1653,6 +2137,48 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   <FileCode2 size={14} /> Extract Markdown & Plain Text
                 </button>
               </div>
+            </div>
+
+            {/* READER THEME CONVERTER (DARK MODE / SEPIA / PRINT-SAVER) */}
+            <div className="inspector-section">
+              <div className="section-heading">
+                <span>Reader Edition & Print-Saver</span>
+                <Moon size={14} />
+              </div>
+              <select
+                className="select"
+                value={readerTheme}
+                onChange={(e) =>
+                  setReaderTheme(e.target.value as 'dark' | 'sepia' | 'grayscale_print')
+                }
+                style={{ marginBottom: 10 }}
+              >
+                <option value="dark">Night Dark Mode (#101010 Page)</option>
+                <option value="sepia">Warm Archival Sepia Paper</option>
+                <option value="grayscale_print">Toner-Saver Crisp Grayscale</option>
+              </select>
+              <button
+                className="btn"
+                style={{ width: '100%' }}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const nextM = await pdfxApi.convertReaderTheme(
+                      manifest.doc_id,
+                      readerTheme,
+                      150
+                    );
+                    onManifestUpdated(nextM, `Converted document to ${readerTheme} edition`);
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Conversion failed', 'error');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Convert Document Appearance
+              </button>
             </div>
           </>
         )}
@@ -1737,6 +2263,155 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* SMART TABLE EXTRACTOR PREVIEW & CSV MODAL */}
+      {extractedTablesModal && extractedTablesModal.length > 0 && (
+        <div className="modal-backdrop" onClick={() => setExtractedTablesModal(null)}>
+          <div
+            className="modal-card"
+            style={{ maxWidth: 780 }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: 12,
+              }}
+            >
+              <div className="workbench-title">
+                <Table2 size={16} />
+                Detected PDF Tables ({extractedTablesModal.length})
+              </div>
+              <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                {extractedTablesModal.map((t, idx) => (
+                  <button
+                    key={t.table_index}
+                    className={`btn btn-sm ${activeTableIdx === idx ? 'btn-primary' : ''}`}
+                    onClick={() => setActiveTableIdx(idx)}
+                  >
+                    Table {t.table_index} (P.{t.page_number})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {(() => {
+              const activeTbl =
+                extractedTablesModal[activeTableIdx] || extractedTablesModal[0];
+              return (
+                <>
+                  <div
+                    style={{
+                      maxHeight: 300,
+                      overflow: 'auto',
+                      border: '1px solid var(--border-hairline)',
+                      borderRadius: 6,
+                      background: 'var(--bg-void)',
+                    }}
+                  >
+                    <table
+                      style={{
+                        width: '100%',
+                        borderCollapse: 'collapse',
+                        fontSize: 12,
+                      }}
+                    >
+                      <tbody>
+                        {activeTbl.rows.map((row, rIdx) => (
+                          <tr
+                            key={rIdx}
+                            style={{
+                              background:
+                                rIdx === 0
+                                  ? 'var(--bg-control)'
+                                  : rIdx % 2 === 0
+                                  ? 'rgba(255,255,255,0.02)'
+                                  : 'transparent',
+                              fontWeight: rIdx === 0 ? 700 : 400,
+                            }}
+                          >
+                            {row.map((cell, cIdx) => (
+                              <td
+                                key={cIdx}
+                                style={{
+                                  padding: '7px 10px',
+                                  borderBottom: '1px solid var(--border-subtle)',
+                                  borderRight: '1px solid var(--border-subtle)',
+                                }}
+                              >
+                                {cell}
+                              </td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      marginTop: 14,
+                      flexWrap: 'wrap',
+                      gap: 8,
+                    }}
+                  >
+                    <button
+                      className="btn btn-sm"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(activeTbl.markdown);
+                        notify('Copied Markdown table to clipboard', 'success');
+                      }}
+                    >
+                      <Copy size={13} /> Copy Markdown
+                    </button>
+
+                    <div style={{ display: 'flex', gap: 8 }}>
+                      <button
+                        className="btn btn-sm btn-primary"
+                        onClick={() => {
+                          const blob = new Blob([activeTbl.csv], {
+                            type: 'text/csv;charset=utf-8',
+                          });
+                          triggerBlobDownload(
+                            blob,
+                            `${manifest.filename.replace(/\.pdf$/i, '')}_table_${
+                              activeTbl.table_index
+                            }.csv`
+                          );
+                        }}
+                      >
+                        <Download size={13} /> Download Table .CSV
+                      </button>
+
+                      {extractedTablesModal.length > 1 && (
+                        <button
+                          className="btn btn-sm"
+                          onClick={async () => {
+                            const outZip =
+                              manifest.filename.replace(/\.pdf$/i, '') + '_tables_csv.zip';
+                            await pdfxApi.downloadTablesCsvZip(manifest.doc_id, outZip);
+                            notify('Downloaded all tables as CSV ZIP', 'success');
+                          }}
+                        >
+                          <FileArchive size={13} /> All Tables (.ZIP)
+                        </button>
+                      )}
+
+                      <button className="btn btn-sm" onClick={() => setExtractedTablesModal(null)}>
+                        Close
+                      </button>
+                    </div>
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}

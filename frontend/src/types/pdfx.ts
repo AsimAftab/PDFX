@@ -120,12 +120,15 @@ export type CanvasTool =
   | 'select'
   | 'edit-text'
   | 'add-text'
+  | 'ink'
   | 'highlight'
   | 'underline'
   | 'strikeout'
   | 'rect'
   | 'ellipse'
   | 'stamp'
+  | 'qr'
+  | 'link'
   | 'signature'
   | 'image'
   | 'crop';
@@ -146,7 +149,10 @@ export type OverlayKind =
   | 'ellipse'
   | 'stamp'
   | 'image'
-  | 'signature';
+  | 'signature'
+  | 'ink'
+  | 'qr'
+  | 'link';
 
 export interface DraftOverlayItem {
   id: string;
@@ -158,6 +164,8 @@ export interface DraftOverlayItem {
   nh: number;
   text: string;
   sublabel: string;
+  url?: string;
+  points?: number[][];
   font_family: 'helv' | 'tiro' | 'cour';
   font_size: number;
   bold: boolean;
@@ -168,6 +176,33 @@ export interface DraftOverlayItem {
   opacity: number;
   rotation: number;
   data_url: string;
+}
+
+export interface ExtractedTableItem {
+  table_index: number;
+  page_number: number;
+  row_count: number;
+  col_count: number;
+  rows: string[][];
+  csv: string;
+  markdown: string;
+}
+
+export interface PdfDiffPageSummary {
+  page_number: number;
+  changed: boolean;
+  pixel_diff_pct: number;
+  added_lines: string[];
+  removed_lines: string[];
+}
+
+export interface PdfCompareResponse {
+  diff_doc_id: string;
+  diff_manifest: DocumentManifest;
+  total_pages_compared: number;
+  changed_pages_count: number;
+  similarity_pct: number;
+  pages: PdfDiffPageSummary[];
 }
 
 export interface DraftRedactionBox {

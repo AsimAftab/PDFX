@@ -576,6 +576,33 @@ export const App: React.FC = () => {
                 setBusy(false);
               }
             }}
+            onUpdateToc={async (entries) => {
+              setBusy(true);
+              try {
+                const m = await pdfxApi.updateToc(manifest.doc_id, entries);
+                applyManifestUpdate(m, `Saved ${m.toc.length} outline bookmark(s)`);
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Bookmark update failed', 'error');
+              } finally {
+                setBusy(false);
+              }
+            }}
+            onSplitByBookmarks={async () => {
+              setBusy(true);
+              try {
+                const outZip = manifest.filename.replace(/\.pdf$/i, '') + '_chapters.zip';
+                const count = await pdfxApi.downloadSplitByBookmarksZip(
+                  manifest.doc_id,
+                  outZip,
+                  1
+                );
+                notify(`Split document into ${count} chapter PDF(s)`, 'success');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Split by chapters failed', 'error');
+              } finally {
+                setBusy(false);
+              }
+            }}
             busy={busy}
           />
         )}
