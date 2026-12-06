@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <!-- Matte obsidian badge with subtle outer contrast stroke for dark/light browser tab bars -->
+  <rect x="2" y="2" width="60" height="60" rx="12" fill="#0A0A0A" stroke="#3A3A3A" stroke-width="2.5"/>
+  <!-- Folded document sheet corner accent -->
+  <path d="M44 10H54V20L44 10Z" fill="#FFFFFF" opacity="0.9"/>
+  <!-- Geometric 'P' -->
+  <path d="M13 19H24.5C29.2 19 32.2 21.7 32.2 26.1C32.2 30.5 29.2 33.3 24.5 33.3H18.8V45H13V19ZM18.8 23.8V28.6H23.8C25.6 28.6 26.6 27.6 26.6 26.2C26.6 24.7 25.6 23.8 23.8 23.8H18.8Z" fill="#FFFFFF"/>
+  <!-- Geometric 'X' -->
+  <path d="M34.2 19H40.7L44.8 26.7L48.9 19H55.2L48.1 31.6L55.6 45H49.1L44.6 36.7L40.1 45H33.8L41.3 31.6L34.2 19Z" fill="#FFFFFF"/>
+</svg>
