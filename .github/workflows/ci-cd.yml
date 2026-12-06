@@ -1,0 +1,104 @@
+name: PDFX CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    name: Test Engine & Build Studio UI
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "backend/requirements.txt"
+
+      - name: Install backend dependencies & run pytest suite
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pytest -v
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "frontend/package-lock.json"
+
+      - name: Install frontend dependencies & build production bundle
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Assemble Azure deployment ZIP package
+        run: |
+          mkdir -p deploy_bundle/backend
+          mkdir -p deploy_bundle/frontend
+          cp requirements.txt deploy_bundle/requirements.txt
+          cp startup.sh deploy_bundle/startup.sh
+          sed -i 's/\r$//' deploy_bundle/startup.sh
+          chmod +x deploy_bundle/startup.sh
+          cp -r backend/app deploy_bundle/backend/app
+          find deploy_bundle/backend -name "__pycache__" -type d -exec rm -rf {} +
+          cp -r frontend/dist deploy_bundle/frontend/dist
+          cd deploy_bundle
+          zip -qr ../pdfx-deploy.zip .
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdfx-deploy-package
+          path: pdfx-deploy.zip
+          retention-days: 5
+
+  deploy-azure:
+    name: Deploy to Azure App Service
+    needs: verify-and-package
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: https://pdfx-studio.azurewebsites.net
+
+    steps:
+      - name: Download deployment artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: pdfx-deploy-package
+
+      - name: Deploy package to Azure Web App (pdfx-studio)
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: pdfx-studio
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: pdfx-deploy.zip
+
+      - name: Verify live health endpoint
+        run: |
+          for i in $(seq 1 18); do
+            if curl -fsS https://pdfx-studio.azurewebsites.net/api/health; then
+              echo ""
+              echo "PDFX Studio is live and healthy!"
+              exit 0
+            fi
+            echo "Waiting for container warmup ($i/18)..."
+            sleep 5
+          done
+          echo "Health check timed out."
+          exit 1

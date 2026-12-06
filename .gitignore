@@ -1,0 +1,14 @@
+# Ignore virtual environments, dependencies, build artifacts, and temp session files
+backend/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.pytest_tmp/
+backend/.pdfx_sessions/
+
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.log
+.DS_Store
+Thumbs.db
