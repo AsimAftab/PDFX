@@ -195,14 +195,17 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [manifest, busy, applyManifestUpdate]);
 
-  const handleOpenManifestFromLaunchpad = (m: DocumentManifest) => {
+  const handleOpenManifestFromLaunchpad = (
+    m: DocumentManifest,
+    initialMode: StudioMode = 'canvas'
+  ) => {
     setManifest(m);
     setActivePageIndex(0);
     setDraftOverlays([]);
     setRedactionBoxes([]);
     setDirtyFormValues({});
     setSelectedOrgPages([]);
-    setStudioMode('canvas');
+    setStudioMode(initialMode);
     setCanvasTool('select');
   };
 
@@ -512,6 +515,17 @@ export const App: React.FC = () => {
             pdfDoc={pdfDoc}
             activePageIndex={activePageIndex}
             onSelectPage={setActivePageIndex}
+            onReorderPages={async (order) => {
+              setBusy(true);
+              try {
+                const m = await pdfxApi.reorderPages(manifest.doc_id, order);
+                applyManifestUpdate(m, 'Reordered pages');
+              } catch (err) {
+                notify(err instanceof Error ? err.message : 'Reorder failed', 'error');
+              } finally {
+                setBusy(false);
+              }
+            }}
             onRotatePage={async (idx) => {
               setBusy(true);
               try {

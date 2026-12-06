@@ -211,15 +211,67 @@ export const pdfxApi = {
     files: File[],
     pageSize: 'fit' | 'a4' | 'letter',
     marginPt: number,
-    filename: string
+    filename: string,
+    options?: {
+      orientation?: 'uniform_portrait' | 'uniform_landscape' | 'keep';
+      enhanceMode?: 'none' | 'magic_scan' | 'crisp_bw' | 'vivid';
+      rotations?: number[];
+    }
   ): Promise<DocumentManifest> {
     const fd = new FormData();
     files.forEach((f) => fd.append('files', f));
     fd.append('page_size', pageSize);
     fd.append('margin_pt', String(marginPt));
+    fd.append('orientation', options?.orientation || 'uniform_portrait');
+    fd.append('enhance_mode', options?.enhanceMode || 'none');
+    fd.append('rotations_json', JSON.stringify(options?.rotations || []));
     fd.append('filename', filename);
     const res = await fetch('/api/batch/images-to-pdf', { method: 'POST', body: fd });
     return parseResponse<DocumentManifest>(res);
+  },
+
+  async batchCompressPdf(
+    file: File,
+    preset: 'lossless' | 'balanced' | 'extreme' | 'grayscale',
+    password = ''
+  ): Promise<{
+    manifest: DocumentManifest;
+    before_bytes: number;
+    after_bytes: number;
+    saved_bytes: number;
+  }> {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('preset', preset);
+    fd.append('password', password);
+    const res = await fetch('/api/batch/compress', { method: 'POST', body: fd });
+    return parseResponse(res);
+  },
+
+  async batchPdfToImages(
+    file: File,
+    fmt: 'png' | 'jpg',
+    dpi: number,
+    ranges = '',
+    password = ''
+  ): Promise<{ pageCount: number; filename: string }> {
+    const fd = new FormData();
+    fd.append('file', file);
+    fd.append('fmt', fmt);
+    fd.append('dpi', String(dpi));
+    fd.append('ranges', ranges);
+    fd.append('password', password);
+    const res = await fetch('/api/batch/pdf-to-images', { method: 'POST', body: fd });
+    if (!res.ok) await parseResponse(res);
+    const pageCount = Number(res.headers.get('X-PDFX-Page-Count') || '1');
+    const disp = res.headers.get('Content-Disposition') || '';
+    const m = disp.match(/filename="([^"]+)"/);
+    const stem = file.name.replace(/\.pdf$/i, '') || 'document';
+    const fallbackName = pageCount === 1 ? `${stem}_page_001.${fmt}` : `${stem}_${fmt}_${dpi}dpi.zip`;
+    const filename = m?.[1] || fallbackName;
+    const blob = await res.blob();
+    triggerBlobDownload(blob, filename);
+    return { pageCount, filename };
   },
 
   // --- AcroForms ---
@@ -475,7 +527,9 @@ export const pdfxApi = {
       deflate: boolean;
       garbage_level: number;
       clean_streams: boolean;
+      subset_fonts?: boolean;
       downsample_images: boolean;
+      grayscale?: boolean;
       max_image_dpi: number;
       jpeg_quality: number;
     }
@@ -493,8 +547,46 @@ export const pdfxApi = {
     return parseResponse(res);
   },
 
-  async downloadPagesImagesZip(docId: string, fmt: 'png' | 'jpg', dpi: number, outName: string): Promise<void> {
+  async enhanceDocumentScans(
+    docId: string,
+    payload: {
+      orientation: 'uniform_portrait' | 'uniform_landscape' | 'keep';
+      enhance_mode: 'none' | 'magic_scan' | 'crisp_bw' | 'vivid';
+      dpi: number;
+      page_indices?: number[];
+    }
+  ): Promise<DocumentManifest> {
+    const res = await fetch(`/api/documents/${docId}/enhance-scans`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return parseResponse<DocumentManifest>(res);
+  },
+
+  async downloadSinglePageImage(
+    docId: string,
+    pageIndex: number,
+    fmt: 'png' | 'jpg',
+    dpi: number,
+    outName: string
+  ): Promise<void> {
     const params = new URLSearchParams({ fmt, dpi: String(dpi) });
+    const res = await fetch(`/api/documents/${docId}/pages/${pageIndex}/image?${params}`);
+    if (!res.ok) await parseResponse(res);
+    const blob = await res.blob();
+    triggerBlobDownload(blob, outName);
+  },
+
+  async downloadPagesImagesZip(
+    docId: string,
+    fmt: 'png' | 'jpg',
+    dpi: number,
+    outName: string,
+    ranges = ''
+  ): Promise<void> {
+    const params = new URLSearchParams({ fmt, dpi: String(dpi) });
+    if (ranges.trim()) params.set('ranges', ranges.trim());
     const res = await fetch(`/api/documents/${docId}/export/images-zip?${params}`);
     if (!res.ok) await parseResponse(res);
     const blob = await res.blob();

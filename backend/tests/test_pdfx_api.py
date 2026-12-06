@@ -338,16 +338,81 @@ def test_canvas_overlays_encryption_unlock_finishing_and_exports(client: TestCli
 
 
 def test_images_to_pdf_batch(client: TestClient):
-    img1 = _tiny_png_bytes((255, 79, 31))
-    img2 = _tiny_png_bytes((0, 210, 255))
+    # Create one portrait image (120x220) and one sideways landscape image (260x130)
+    im_portrait = Image.new("RGB", (120, 220), (210, 210, 210))
+    buf1 = io.BytesIO()
+    im_portrait.save(buf1, format="PNG")
+
+    im_sideways = Image.new("RGB", (260, 130), (180, 180, 180))
+    buf2 = io.BytesIO()
+    im_sideways.save(buf2, format="PNG")
+
     res = client.post(
         "/api/batch/images-to-pdf",
         files=[
-            ("files", ("slide1.png", img1, "image/png")),
-            ("files", ("slide2.png", img2, "image/png")),
+            ("files", ("scan1.png", buf1.getvalue(), "image/png")),
+            ("files", ("scan2_rotated.png", buf2.getvalue(), "image/png")),
         ],
-        data={"page_size": "a4", "margin_pt": "20", "filename": "slides.pdf"},
+        data={
+            "page_size": "a4",
+            "margin_pt": "20",
+            "orientation": "uniform_portrait",
+            "enhance_mode": "magic_scan",
+            "rotations_json": "[0, 0]",
+            "filename": "straightened_scans.pdf",
+        },
     )
     assert res.status_code == 200
-    assert res.json()["page_count"] == 2
-    assert res.json()["filename"] == "slides.pdf"
+    manifest = res.json()
+    assert manifest["page_count"] == 2
+    assert manifest["filename"] == "straightened_scans.pdf"
+    # Both pages must now be straight portrait A4 (width < height)
+    for p in manifest["pages"]:
+        assert p["width_pt"] < p["height_pt"]
+
+
+def test_batch_compress_pdf_to_images_and_scan_enhancer(client: TestClient):
+    sample = client.post("/api/documents/sample").json()
+    doc_id = sample["doc_id"]
+    pdf_bytes = client.get(f"/api/documents/{doc_id}/file").content
+
+    # 1. Batch compress endpoint
+    comp = client.post(
+        "/api/batch/compress",
+        files={"file": ("dossier.pdf", pdf_bytes, "application/pdf")},
+        data={"preset": "grayscale"},
+    )
+    assert comp.status_code == 200
+    comp_body = comp.json()
+    assert comp_body["after_bytes"] > 0
+    assert comp_body["manifest"]["page_count"] == 3
+
+    # 2. Batch PDF to Images (single page returns PNG directly)
+    one_img = client.post(
+        "/api/batch/pdf-to-images",
+        files={"file": ("dossier.pdf", pdf_bytes, "application/pdf")},
+        data={"fmt": "png", "dpi": "120", "ranges": "2"},
+    )
+    assert one_img.status_code == 200
+    assert one_img.headers["content-type"] == "image/png"
+    assert one_img.headers["X-PDFX-Page-Count"] == "1"
+
+    # 3. Batch PDF to Images (multiple pages returns ZIP)
+    all_imgs = client.post(
+        "/api/batch/pdf-to-images",
+        files={"file": ("dossier.pdf", pdf_bytes, "application/pdf")},
+        data={"fmt": "jpg", "dpi": "96", "ranges": ""},
+    )
+    assert all_imgs.status_code == 200
+    assert all_imgs.headers["content-type"] == "application/zip"
+    assert all_imgs.headers["X-PDFX-Page-Count"] == "3"
+    with zipfile.ZipFile(io.BytesIO(all_imgs.content)) as zf:
+        assert len(zf.namelist()) == 3
+
+    # 4. Studio Enhance & Straighten Scans endpoint
+    enh = client.post(
+        f"/api/documents/{doc_id}/enhance-scans",
+        json={"orientation": "uniform_portrait", "enhance_mode": "crisp_bw", "dpi": 120},
+    )
+    assert enh.status_code == 200
+    assert enh.json()["page_count"] == 3

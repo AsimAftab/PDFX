@@ -28,6 +28,7 @@ from app.models import (
     DocumentManifest,
     EditTextSpanRequest,
     EncryptExportRequest,
+    EnhanceScansRequest,
     FindReplaceTextRequest,
     FlattenRequest,
     InsertBlankPageRequest,
@@ -58,7 +59,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
-    expose_headers=["Content-Disposition", "X-PDFX-Extracted-Count"],
+    expose_headers=["Content-Disposition", "X-PDFX-Extracted-Count", "X-PDFX-Page-Count"],
 )
 
 store = SessionStore()
@@ -377,19 +378,34 @@ async def api_batch_merge(
 @app.post("/api/batch/images-to-pdf", response_model=DocumentManifest)
 async def api_images_to_pdf(
     files: list[UploadFile] = File(...),
-    page_size: str = Form("fit"),
+    page_size: str = Form("a4"),
     margin_pt: float = Form(24.0),
+    orientation: str = Form("uniform_portrait"),
+    enhance_mode: str = Form("none"),
+    rotations_json: str = Form("[]"),
     filename: str = Form("PDFX_Images_Bundle.pdf"),
 ):
     if not files:
         raise HTTPException(status_code=400, detail="Provide at least one image file.")
+    try:
+        rotations = [int(x) for x in json.loads(rotations_json)] if rotations_json else []
+    except Exception:
+        rotations = []
+
     image_tuples: list[tuple[str, bytes]] = []
     for f in files:
         data = await f.read()
         if data:
             image_tuples.append((f.filename or "image.png", data))
     try:
-        pdf_bytes = pdf_engine.images_to_pdf(image_tuples, page_size=page_size, margin_pt=margin_pt)
+        pdf_bytes = pdf_engine.images_to_pdf(
+            image_tuples,
+            page_size=page_size,
+            margin_pt=margin_pt,
+            orientation=orientation,
+            enhance_mode=enhance_mode,
+            rotations=rotations,
+        )
         session = store.create_session(
             pdf_bytes=pdf_bytes,
             filename=_safe_filename(filename, ".pdf"),
@@ -398,6 +414,155 @@ async def api_images_to_pdf(
         return pdf_engine.build_manifest(session)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Image conversion failed: {exc}") from exc
+
+
+@app.post("/api/batch/compress")
+async def api_batch_compress_pdf(
+    file: UploadFile = File(...),
+    preset: str = Form("balanced"),
+    password: str = Form(""),
+):
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
+    try:
+        clean_bytes, was_encrypted = pdf_engine.decode_pdf_bytes(raw_bytes, password=password)
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "PASSWORD_REQUIRED", "message": str(exc)},
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid PDF file: {exc}") from exc
+
+    preset_key = preset.lower().strip()
+    if preset_key == "lossless":
+        req = CompressRequest(
+            deflate=True,
+            garbage_level=4,
+            clean_streams=True,
+            subset_fonts=True,
+            downsample_images=False,
+            grayscale=False,
+        )
+    elif preset_key == "extreme":
+        req = CompressRequest(
+            deflate=True,
+            garbage_level=4,
+            clean_streams=True,
+            subset_fonts=True,
+            downsample_images=True,
+            grayscale=False,
+            max_image_dpi=96,
+            jpeg_quality=55,
+        )
+    elif preset_key == "grayscale":
+        req = CompressRequest(
+            deflate=True,
+            garbage_level=4,
+            clean_streams=True,
+            subset_fonts=True,
+            downsample_images=True,
+            grayscale=True,
+            max_image_dpi=130,
+            jpeg_quality=65,
+        )
+    else:
+        req = CompressRequest(
+            deflate=True,
+            garbage_level=4,
+            clean_streams=True,
+            subset_fonts=True,
+            downsample_images=True,
+            grayscale=False,
+            max_image_dpi=140,
+            jpeg_quality=72,
+        )
+
+    before_len = len(raw_bytes)
+    after_bytes = pdf_engine.compress_pdf(clean_bytes, req)
+    stem = re.sub(r"\.pdf$", "", (file.filename or "document"), flags=re.IGNORECASE)
+    session = store.create_session(
+        pdf_bytes=after_bytes,
+        filename=_safe_filename(f"{stem}_compressed", ".pdf"),
+        initial_label=f"Compressed PDF ({preset_key})",
+        was_encrypted=was_encrypted,
+    )
+    # Record original_size_bytes from raw input so Studio telemetry shows total savings
+    session.original_size_bytes = before_len
+    return {
+        "manifest": pdf_engine.build_manifest(session),
+        "before_bytes": before_len,
+        "after_bytes": len(after_bytes),
+        "saved_bytes": before_len - len(after_bytes),
+    }
+
+
+@app.post("/api/batch/pdf-to-images")
+async def api_batch_pdf_to_images(
+    file: UploadFile = File(...),
+    fmt: str = Form("png"),
+    dpi: int = Form(150),
+    ranges: str = Form(""),
+    password: str = Form(""),
+):
+    raw_bytes = await file.read()
+    if not raw_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded PDF file is empty.")
+    try:
+        clean_bytes, _ = pdf_engine.decode_pdf_bytes(raw_bytes, password=password)
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=401,
+            detail={"code": "PASSWORD_REQUIRED", "message": str(exc)},
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Invalid PDF file: {exc}") from exc
+
+    ext = "jpg" if fmt.lower() in ("jpg", "jpeg") else "png"
+    clamped_dpi = max(72, min(300, dpi))
+    doc = fitz.open("pdf", clean_bytes)
+    try:
+        total_pages = doc.page_count
+        indices = (
+            pdf_engine.parse_page_ranges(ranges, total_pages)
+            if ranges.strip()
+            else list(range(total_pages))
+        )
+    except ValueError as exc:
+        doc.close()
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        if not doc.is_closed:
+            doc.close()
+
+    base_name = file.filename or "document.pdf"
+    if len(indices) == 1:
+        img_bytes, media = pdf_engine.render_single_page_image(
+            clean_bytes, indices[0], fmt=ext, dpi=clamped_dpi
+        )
+        out_name = _safe_filename(base_name, f"_page_{indices[0] + 1:03d}.{ext}")
+        return Response(
+            content=img_bytes,
+            media_type=media,
+            headers={
+                "Content-Disposition": f'attachment; filename="{out_name}"',
+                "X-PDFX-Page-Count": "1",
+            },
+        )
+
+    zip_bytes = pdf_engine.export_pages_to_images_zip(
+        clean_bytes, base_name, fmt=ext, dpi=clamped_dpi, ranges=ranges
+    )
+    zip_name = _safe_filename(base_name, f"_{ext}_{clamped_dpi}dpi.zip")
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{zip_name}"',
+            "X-PDFX-Page-Count": str(len(indices)),
+        },
+    )
 
 
 # ============================================================================
@@ -612,21 +777,64 @@ def api_compress_document(doc_id: str, req: CompressRequest):
     }
 
 
+@app.post("/api/documents/{doc_id}/enhance-scans", response_model=DocumentManifest)
+def api_enhance_document_scans(doc_id: str, req: EnhanceScansRequest):
+    _get_session_or_404(doc_id)
+    current = store.get_current_bytes(doc_id)
+    updated = pdf_engine.enhance_pdf_scans(current, req)
+    session = store.commit_revision(
+        doc_id,
+        updated,
+        f"Straightened & enhanced pages ({req.enhance_mode})",
+    )
+    return pdf_engine.build_manifest(session)
+
+
+@app.get("/api/documents/{doc_id}/pages/{page_index}/image")
+def api_export_single_page_image(
+    doc_id: str,
+    page_index: int,
+    fmt: str = Query("png"),
+    dpi: int = Query(150, ge=72, le=300),
+):
+    session = _get_session_or_404(doc_id)
+    try:
+        current = store.get_current_bytes(doc_id)
+        ext = "jpg" if fmt.lower() in ("jpg", "jpeg") else "png"
+        img_bytes, media = pdf_engine.render_single_page_image(
+            current, page_index, fmt=ext, dpi=dpi
+        )
+        out_name = _safe_filename(session.filename, f"_page_{page_index + 1:03d}.{ext}")
+        return Response(
+            content=img_bytes,
+            media_type=media,
+            headers={"Content-Disposition": f'attachment; filename="{out_name}"'},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.get("/api/documents/{doc_id}/export/images-zip")
 def api_export_pages_images(
     doc_id: str,
     fmt: str = Query("png"),
     dpi: int = Query(150, ge=72, le=300),
+    ranges: str = Query(""),
 ):
     session = _get_session_or_404(doc_id)
-    current = store.get_current_bytes(doc_id)
-    zip_bytes = pdf_engine.export_pages_to_images_zip(current, session.filename, fmt=fmt, dpi=dpi)
-    zip_name = _safe_filename(session.filename, f"_{fmt.lower()}_{dpi}dpi.zip")
-    return Response(
-        content=zip_bytes,
-        media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
-    )
+    try:
+        current = store.get_current_bytes(doc_id)
+        zip_bytes = pdf_engine.export_pages_to_images_zip(
+            current, session.filename, fmt=fmt, dpi=dpi, ranges=ranges
+        )
+        zip_name = _safe_filename(session.filename, f"_{fmt.lower()}_{dpi}dpi.zip")
+        return Response(
+            content=zip_bytes,
+            media_type="application/zip",
+            headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/api/documents/{doc_id}/export/embedded-images-zip")

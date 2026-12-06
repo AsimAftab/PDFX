@@ -17,6 +17,7 @@ import {
   Sparkles,
   Stamp,
   Trash2,
+  Wand2,
 } from 'lucide-react';
 import { formatBytes, pdfxApi, triggerBlobDownload } from '../api/client';
 import type {
@@ -160,6 +161,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   const [pnSkipFirst, setPnSkipFirst] = useState(false);
 
   const [downsampleImages, setDownsampleImages] = useState(true);
+  const [compressGrayscale, setCompressGrayscale] = useState(false);
   const [maxDpi, setMaxDpi] = useState(140);
   const [jpegQuality, setJpegQuality] = useState(75);
   const [lastCompressionDelta, setLastCompressionDelta] = useState<{
@@ -168,8 +170,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     saved: number;
   } | null>(null);
 
+  const [scanOrientation, setScanOrientation] = useState<
+    'uniform_portrait' | 'uniform_landscape' | 'keep'
+  >('uniform_portrait');
+  const [scanEnhanceMode, setScanEnhanceMode] = useState<
+    'none' | 'magic_scan' | 'crisp_bw' | 'vivid'
+  >('magic_scan');
+
   const [exportImgFmt, setExportImgFmt] = useState<'png' | 'jpg'>('png');
   const [exportImgDpi, setExportImgDpi] = useState(150);
+  const [exportImgRanges, setExportImgRanges] = useState('');
   const [extractedTextModal, setExtractedTextModal] = useState<{
     markdown: string;
     plain_text: string;
@@ -1271,9 +1281,72 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             {/* STREAM COMPRESSOR */}
             <div className="inspector-section">
               <div className="section-heading">
-                <span>Stream & Raster Optimizer</span>
+                <span>Compress PDF</span>
                 <Minimize2 size={14} color="var(--accent-emerald)" />
               </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 10 }}>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setDownsampleImages(true);
+                    setCompressGrayscale(false);
+                    setMaxDpi(140);
+                    setJpegQuality(72);
+                  }}
+                >
+                  Balanced
+                </button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setDownsampleImages(true);
+                    setCompressGrayscale(false);
+                    setMaxDpi(96);
+                    setJpegQuality(55);
+                  }}
+                >
+                  Max Shrink
+                </button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setDownsampleImages(true);
+                    setCompressGrayscale(true);
+                    setMaxDpi(130);
+                    setJpegQuality(65);
+                  }}
+                >
+                  B&W Compact
+                </button>
+                <button
+                  className="btn btn-sm"
+                  onClick={() => {
+                    setDownsampleImages(false);
+                    setCompressGrayscale(false);
+                  }}
+                >
+                  Lossless
+                </button>
+              </div>
+
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  fontSize: 12,
+                  marginBottom: 6,
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={downsampleImages}
+                  onChange={(e) => setDownsampleImages(e.target.checked)}
+                />
+                Downsample embedded images
+              </label>
 
               <label
                 style={{
@@ -1287,10 +1360,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               >
                 <input
                   type="checkbox"
-                  checked={downsampleImages}
-                  onChange={(e) => setDownsampleImages(e.target.checked)}
+                  checked={compressGrayscale}
+                  onChange={(e) => setCompressGrayscale(e.target.checked)}
                 />
-                Downsample high-DPI embedded images
+                Convert embedded images to grayscale
               </label>
 
               {downsampleImages && (
@@ -1334,7 +1407,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 >
                   {formatBytes(lastCompressionDelta.before)} →{' '}
                   {formatBytes(lastCompressionDelta.after)} (
-                  {lastCompressionDelta.saved >= 0
+                  {lastCompressionDelta.saved > 0
                     ? `Saved ${formatBytes(lastCompressionDelta.saved)}`
                     : 'Already optimal'}
                   )
@@ -1342,7 +1415,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               )}
 
               <button
-                className="btn btn-cyan"
+                className="btn btn-primary"
                 style={{ width: '100%' }}
                 disabled={busy}
                 onClick={async () => {
@@ -1352,7 +1425,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                       deflate: true,
                       garbage_level: 4,
                       clean_streams: true,
+                      subset_fonts: true,
                       downsample_images: downsampleImages,
+                      grayscale: compressGrayscale,
                       max_image_dpi: maxDpi,
                       jpeg_quality: jpegQuality,
                     });
@@ -1363,7 +1438,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     });
                     onManifestUpdated(
                       res.manifest,
-                      `Optimized PDF streams (${formatBytes(res.after_bytes)})`
+                      `Compressed PDF (${formatBytes(res.after_bytes)})`
                     );
                   } catch (err) {
                     notify(err instanceof Error ? err.message : 'Compression failed', 'error');
@@ -1372,14 +1447,78 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   }
                 }}
               >
-                Optimize & Garbage-Collect Xref
+                Compress PDF Now
               </button>
             </div>
 
-            {/* CONVERSIONS & EXTRACTION */}
+            {/* SCAN ENHANCER & UNIFORM ORIENTATION STRAIGHTENER */}
             <div className="inspector-section">
               <div className="section-heading">
-                <span>Export & Extraction Suite</span>
+                <span>Straighten & Enhance Scans</span>
+                <Wand2 size={14} />
+              </div>
+
+              <label className="field-label">Uniform Page Orientation</label>
+              <select
+                className="select"
+                value={scanOrientation}
+                onChange={(e) =>
+                  setScanOrientation(
+                    e.target.value as 'uniform_portrait' | 'uniform_landscape' | 'keep'
+                  )
+                }
+                style={{ marginBottom: 8 }}
+              >
+                <option value="uniform_portrait">Straighten All → Portrait</option>
+                <option value="uniform_landscape">Straighten All → Landscape</option>
+                <option value="keep">Keep Current Orientations</option>
+              </select>
+
+              <label className="field-label">Scan Enhancement Filter</label>
+              <select
+                className="select"
+                value={scanEnhanceMode}
+                onChange={(e) =>
+                  setScanEnhanceMode(
+                    e.target.value as 'none' | 'magic_scan' | 'crisp_bw' | 'vivid'
+                  )
+                }
+                style={{ marginBottom: 10 }}
+              >
+                <option value="magic_scan">Magic Scan (Auto-Clean & Sharpen)</option>
+                <option value="crisp_bw">Crisp B&W Document Scan</option>
+                <option value="vivid">Vivid Color & Contrast</option>
+                <option value="none">Orientation Alignment Only (Lossless)</option>
+              </select>
+
+              <button
+                className="btn btn-cyan"
+                style={{ width: '100%' }}
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const nextM = await pdfxApi.enhanceDocumentScans(manifest.doc_id, {
+                      orientation: scanOrientation,
+                      enhance_mode: scanEnhanceMode,
+                      dpi: 180,
+                    });
+                    onManifestUpdated(nextM, 'Straightened & enhanced PDF pages');
+                  } catch (err) {
+                    notify(err instanceof Error ? err.message : 'Enhancement failed', 'error');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                Apply Orientation & Enhancement
+              </button>
+            </div>
+
+            {/* PDF TO IMAGE & EXTRACTION */}
+            <div className="inspector-section">
+              <div className="section-heading">
+                <span>PDF to Image & Exports</span>
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 8 }}>
@@ -1389,7 +1528,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                   onChange={(e) => setExportImgFmt(e.target.value as 'png' | 'jpg')}
                 >
                   <option value="png">PNG Lossless</option>
-                  <option value="jpg">JPEG Compact</option>
+                  <option value="jpg">JPG Compact</option>
                 </select>
                 <select
                   className="select"
@@ -1398,11 +1537,51 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 >
                   <option value={96}>96 DPI (Screen)</option>
                   <option value={150}>150 DPI (Standard)</option>
-                  <option value={300}>300 DPI (Prepress)</option>
+                  <option value={300}>300 DPI (Print)</option>
                 </select>
               </div>
 
+              <div style={{ marginBottom: 8 }}>
+                <label className="field-label">Page Range for ZIP (Optional)</label>
+                <input
+                  className="input mono"
+                  value={exportImgRanges}
+                  onChange={(e) => setExportImgRanges(e.target.value)}
+                  placeholder="All pages (or e.g. 1-3, 5)"
+                />
+              </div>
+
               <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                <button
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={async () => {
+                    setBusy(true);
+                    try {
+                      const outImg =
+                        manifest.filename.replace(/\.pdf$/i, '') +
+                        `_page_${String(activePageIndex + 1).padStart(3, '0')}.${exportImgFmt}`;
+                      await pdfxApi.downloadSinglePageImage(
+                        manifest.doc_id,
+                        activePageIndex,
+                        exportImgFmt,
+                        exportImgDpi,
+                        outImg
+                      );
+                      notify(
+                        `Downloaded Page ${activePageIndex + 1} as ${exportImgFmt.toUpperCase()}`,
+                        'success'
+                      );
+                    } catch (err) {
+                      notify(err instanceof Error ? err.message : 'Image export failed', 'error');
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <ImageDown size={14} /> Current Page → .{exportImgFmt.toUpperCase()}
+                </button>
+
                 <button
                   className="btn"
                   disabled={busy}
@@ -1416,9 +1595,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                         manifest.doc_id,
                         exportImgFmt,
                         exportImgDpi,
-                        outZip
+                        outZip,
+                        exportImgRanges
                       );
-                      notify(`Exported ${manifest.page_count} rendered page image(s)`, 'success');
+                      notify(`Exported rendered ${exportImgFmt.toUpperCase()} archive`, 'success');
                     } catch (err) {
                       notify(err instanceof Error ? err.message : 'Image export failed', 'error');
                     } finally {
@@ -1426,7 +1606,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     }
                   }}
                 >
-                  <ImageDown size={14} /> Render Pages to {exportImgFmt.toUpperCase()} (.ZIP)
+                  <FileArchive size={14} /> All / Range Pages → {exportImgFmt.toUpperCase()} (.ZIP)
                 </button>
 
                 <button

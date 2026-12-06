@@ -349,6 +349,15 @@ class CompressRequest(BaseModel):
     deflate: bool = True
     garbage_level: int = Field(default=4, ge=0, le=4)
     clean_streams: bool = True
+    subset_fonts: bool = True
     downsample_images: bool = False
+    grayscale: bool = False
     max_image_dpi: int = Field(default=150, ge=50, le=600)
     jpeg_quality: int = Field(default=75, ge=20, le=95)
+
+
+class EnhanceScansRequest(BaseModel):
+    orientation: Literal["uniform_portrait", "uniform_landscape", "keep"] = "uniform_portrait"
+    enhance_mode: Literal["none", "magic_scan", "crisp_bw", "vivid"] = "magic_scan"
+    dpi: int = Field(default=180, ge=96, le=300)
+    page_indices: Optional[list[int]] = None

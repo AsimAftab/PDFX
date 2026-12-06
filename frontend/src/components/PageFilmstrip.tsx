@@ -1,6 +1,8 @@
 import React, { useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   FilePlus,
   FileUp,
@@ -16,6 +18,7 @@ interface PageFilmstripProps {
   pdfDoc: PDFDocumentProxy | null;
   activePageIndex: number;
   onSelectPage: (index: number) => void;
+  onReorderPages: (order: number[]) => void;
   onRotatePage: (index: number) => void;
   onDeletePage: (index: number) => void;
   onInsertBlank: (atIndex: number) => void;
@@ -28,6 +31,7 @@ export const PageFilmstrip: React.FC<PageFilmstripProps> = ({
   pdfDoc,
   activePageIndex,
   onSelectPage,
+  onReorderPages,
   onRotatePage,
   onDeletePage,
   onInsertBlank,
@@ -35,7 +39,17 @@ export const PageFilmstrip: React.FC<PageFilmstripProps> = ({
   busy,
 }) => {
   const [subTab, setSubTab] = useState<'pages' | 'toc'>('pages');
+  const [dragIdx, setDragIdx] = useState<number | null>(null);
   const mergeInputRef = useRef<HTMLInputElement | null>(null);
+
+  const movePage = (idx: number, delta: -1 | 1) => {
+    const target = idx + delta;
+    if (target < 0 || target >= manifest.page_count) return;
+    const order = manifest.pages.map((p) => p.index);
+    const [picked] = order.splice(idx, 1);
+    order.splice(target, 0, picked);
+    onReorderPages(order);
+  };
 
   return (
     <aside className="filmstrip-pane">
@@ -100,13 +114,25 @@ export const PageFilmstrip: React.FC<PageFilmstripProps> = ({
           </div>
 
           <div className="filmstrip-list">
-            {manifest.pages.map((p) => {
+            {manifest.pages.map((p, idx) => {
               const isActive = p.index === activePageIndex;
               return (
                 <div
                   key={`${manifest.revision}-p-${p.index}`}
                   className={`thumb-card ${isActive ? 'active' : ''}`}
+                  draggable={!busy}
+                  onDragStart={() => setDragIdx(idx)}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={() => {
+                    if (dragIdx === null || dragIdx === idx) return;
+                    const order = manifest.pages.map((pg) => pg.index);
+                    const [picked] = order.splice(dragIdx, 1);
+                    order.splice(idx, 0, picked);
+                    setDragIdx(null);
+                    onReorderPages(order);
+                  }}
                   onClick={() => onSelectPage(p.index)}
+                  title="Click to inspect or drag to reorder"
                 >
                   <div className="thumb-canvas-wrap">
                     <PageThumbnail pdfDoc={pdfDoc} pageNumber={p.number} targetWidth={168} />
@@ -114,11 +140,38 @@ export const PageFilmstrip: React.FC<PageFilmstripProps> = ({
                   <div className="thumb-meta">
                     <span>P.{String(p.number).padStart(2, '0')}</span>
                     <div className="thumb-badges">
-                      {p.rotation !== 0 && <span className="mini-pill">{p.rotation}°</span>}
                       {p.widget_count > 0 && (
                         <span className="mini-pill cyan" title="AcroForm fields">
                           {p.widget_count}F
                         </span>
+                      )}
+                      {manifest.page_count > 1 && (
+                        <>
+                          <button
+                            className="btn btn-icon"
+                            style={{ width: 20, height: 20, border: 'none' }}
+                            disabled={busy || idx === 0}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              movePage(idx, -1);
+                            }}
+                            title="Move page up"
+                          >
+                            <ArrowUp size={11} />
+                          </button>
+                          <button
+                            className="btn btn-icon"
+                            style={{ width: 20, height: 20, border: 'none' }}
+                            disabled={busy || idx === manifest.page_count - 1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              movePage(idx, 1);
+                            }}
+                            title="Move page down"
+                          >
+                            <ArrowDown size={11} />
+                          </button>
+                        </>
                       )}
                       <button
                         className="btn btn-icon"

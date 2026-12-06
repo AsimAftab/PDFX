@@ -8,7 +8,7 @@ import zipfile
 from typing import Optional, Union
 
 import pymupdf as fitz
-from PIL import Image
+from PIL import Image, ImageEnhance, ImageFilter, ImageOps
 
 try:
     import pymupdf4llm  # type: ignore[import-not-found]
@@ -26,6 +26,7 @@ from app.models import (
     DocumentMetadata,
     EditTextSpanRequest,
     EncryptExportRequest,
+    EnhanceScansRequest,
     FieldValueUpdate,
     FindReplaceTextRequest,
     FlattenRequest,
@@ -1245,50 +1246,123 @@ def apply_page_numbers(pdf_bytes: bytes, req: PageNumbersRequest) -> bytes:
 def compress_pdf(pdf_bytes: bytes, req: CompressRequest) -> bytes:
     doc = fitz.open("pdf", pdf_bytes)
     try:
-        if req.downsample_images and hasattr(doc, "rewrite_images"):
+        if req.subset_fonts and hasattr(doc, "subset_fonts"):
+            try:
+                doc.subset_fonts()
+            except Exception:
+                pass
+        if (req.downsample_images or req.grayscale) and hasattr(doc, "rewrite_images"):
+            dpi_target = req.max_image_dpi if req.downsample_images else 300
+            dpi_thresh = (req.max_image_dpi + 15) if req.downsample_images else 350
             doc.rewrite_images(
-                dpi_threshold=req.max_image_dpi + 25,
-                dpi_target=req.max_image_dpi,
+                dpi_threshold=dpi_thresh,
+                dpi_target=dpi_target,
                 quality=req.jpeg_quality,
+                set_to_gray=req.grayscale,
             )
-        return doc.tobytes(
+        compressed = doc.tobytes(
             garbage=req.garbage_level,
             deflate=req.deflate,
             deflate_images=req.deflate,
             deflate_fonts=req.deflate,
             clean=req.clean_streams,
         )
+        if not req.grayscale and len(compressed) > len(pdf_bytes):
+            return pdf_bytes
+        return compressed
     finally:
         doc.close()
+
+
+def _process_scan_image(
+    im: Image.Image,
+    manual_rotate_deg: int = 0,
+    orientation: str = "uniform_portrait",
+    enhance_mode: str = "none",
+) -> Image.Image:
+    # 1. Respect smartphone / scanner EXIF orientation metadata automatically
+    im = ImageOps.exif_transpose(im) or im
+
+    # 2. Composite transparency onto crisp white paper
+    if im.mode in ("RGBA", "LA", "P"):
+        bg = Image.new("RGB", im.size, (255, 255, 255))
+        rgba = im.convert("RGBA")
+        bg.paste(rgba, mask=rgba.split()[3])
+        im_out: Image.Image = bg
+    else:
+        im_out = im.convert("RGB")
+
+    # 3. Apply explicit clockwise per-image rotation if requested (90, 180, 270)
+    rot_cw = manual_rotate_deg % 360
+    if rot_cw:
+        im_out = im_out.rotate(-rot_cw, expand=True)
+
+    # 4. Uniform orientation straightening so rotated scans align into one consistent format
+    if orientation == "uniform_portrait" and im_out.width > im_out.height:
+        im_out = im_out.rotate(90, expand=True)
+    elif orientation == "uniform_landscape" and im_out.height > im_out.width:
+        im_out = im_out.rotate(90, expand=True)
+
+    # 5. Document & scan image enhancement filters
+    if enhance_mode == "magic_scan":
+        im_out = ImageOps.autocontrast(im_out, cutoff=1)
+        im_out = ImageEnhance.Brightness(im_out).enhance(1.05)
+        im_out = ImageEnhance.Contrast(im_out).enhance(1.28)
+        im_out = im_out.filter(ImageFilter.UnsharpMask(radius=1.2, percent=135, threshold=3))
+    elif enhance_mode == "crisp_bw":
+        gray = ImageOps.grayscale(im_out)
+        gray = ImageOps.autocontrast(gray, cutoff=2)
+        gray = ImageEnhance.Contrast(gray).enhance(1.65)
+        im_out = gray.filter(ImageFilter.UnsharpMask(radius=1.1, percent=150, threshold=3))
+    elif enhance_mode == "vivid":
+        im_out = ImageOps.autocontrast(im_out, cutoff=0.5)
+        im_out = ImageEnhance.Color(im_out).enhance(1.20)
+        im_out = ImageEnhance.Contrast(im_out).enhance(1.14)
+        im_out = ImageEnhance.Sharpness(im_out).enhance(1.28)
+
+    return im_out
 
 
 def images_to_pdf(
     images: list[tuple[str, bytes]],
     page_size: str = "fit",
     margin_pt: float = 24.0,
+    orientation: str = "uniform_portrait",
+    enhance_mode: str = "none",
+    rotations: Optional[list[int]] = None,
 ) -> bytes:
     if not images:
         raise ValueError("Upload at least one image to create a PDF.")
     out = fitz.open()
     try:
-        for _fname, raw_img in images:
+        for idx, (_fname, raw_img) in enumerate(images):
+            manual_rot = rotations[idx] if rotations and idx < len(rotations) else 0
             with Image.open(io.BytesIO(raw_img)) as im:
-                if im.mode in ("RGBA", "LA", "P"):
-                    bg = Image.new("RGB", im.size, (255, 255, 255))
-                    rgba = im.convert("RGBA")
-                    bg.paste(rgba, mask=rgba.split()[3])
-                    im_rgb = bg
-                else:
-                    im_rgb = im.convert("RGB")
-                img_w, img_h = im_rgb.size
+                processed = _process_scan_image(
+                    im,
+                    manual_rotate_deg=manual_rot,
+                    orientation=orientation,
+                    enhance_mode=enhance_mode,
+                )
+                img_w, img_h = processed.size
                 img_buf = io.BytesIO()
-                im_rgb.save(img_buf, format="JPEG", quality=92)
+                processed.save(img_buf, format="JPEG", quality=90, optimize=True)
                 jpeg_bytes = img_buf.getvalue()
 
             if page_size == "a4":
-                pw, ph = (595.28, 841.89) if img_h >= img_w else (841.89, 595.28)
+                if orientation == "uniform_portrait":
+                    pw, ph = 595.28, 841.89
+                elif orientation == "uniform_landscape":
+                    pw, ph = 841.89, 595.28
+                else:
+                    pw, ph = (595.28, 841.89) if img_h >= img_w else (841.89, 595.28)
             elif page_size == "letter":
-                pw, ph = (612.0, 792.0) if img_h >= img_w else (792.0, 612.0)
+                if orientation == "uniform_portrait":
+                    pw, ph = 612.0, 792.0
+                elif orientation == "uniform_landscape":
+                    pw, ph = 792.0, 612.0
+                else:
+                    pw, ph = (612.0, 792.0) if img_h >= img_w else (792.0, 612.0)
             else:
                 scale = min(1.0, 1200.0 / max(img_w, img_h, 1))
                 pw = max(144.0, img_w * scale + margin_pt * 2)
@@ -1309,20 +1383,103 @@ def images_to_pdf(
         out.close()
 
 
+def enhance_pdf_scans(pdf_bytes: bytes, req: EnhanceScansRequest) -> bytes:
+    """Uniformly straightens page orientations and optionally enhances scanned page contrast/sharpness."""
+    src = fitz.open("pdf", pdf_bytes)
+    try:
+        targets = (
+            set(i for i in req.page_indices if 0 <= i < src.page_count)
+            if req.page_indices is not None
+            else set(range(src.page_count))
+        )
+
+        # Pure lossless orientation normalization when no pixel enhancement is requested
+        if req.enhance_mode == "none":
+            for idx in targets:
+                p = src[idx]
+                pr = p.rect
+                if req.orientation == "uniform_portrait" and pr.width > pr.height:
+                    p.set_rotation((p.rotation + 90) % 360)
+                elif req.orientation == "uniform_landscape" and pr.height > pr.width:
+                    p.set_rotation((p.rotation + 90) % 360)
+            return src.tobytes(garbage=2, deflate=True)
+
+        # Raster scan enhancement + uniform straightening
+        out = fitz.open()
+        try:
+            clamped_dpi = max(96, min(300, req.dpi))
+            for idx in range(src.page_count):
+                if idx not in targets:
+                    out.insert_pdf(src, from_page=idx, to_page=idx)
+                    continue
+                page = src[idx]
+                pix = page.get_pixmap(dpi=clamped_dpi, alpha=False)
+                with Image.open(io.BytesIO(pix.tobytes("png"))) as im:
+                    processed = _process_scan_image(
+                        im,
+                        manual_rotate_deg=0,
+                        orientation=req.orientation,
+                        enhance_mode=req.enhance_mode,
+                    )
+                    img_w, img_h = processed.size
+                    img_buf = io.BytesIO()
+                    processed.save(img_buf, format="JPEG", quality=88, optimize=True)
+                    jpeg_bytes = img_buf.getvalue()
+
+                orig_w, orig_h = page.rect.width, page.rect.height
+                if req.orientation == "uniform_portrait" and orig_w > orig_h:
+                    pw, ph = orig_h, orig_w
+                elif req.orientation == "uniform_landscape" and orig_h > orig_w:
+                    pw, ph = orig_h, orig_w
+                else:
+                    pw, ph = orig_w, orig_h
+
+                new_p = out.new_page(width=pw, height=ph)
+                new_p.insert_image(fitz.Rect(0, 0, pw, ph), stream=jpeg_bytes)
+
+            return out.tobytes(garbage=3, deflate=True)
+        finally:
+            out.close()
+    finally:
+        src.close()
+
+
+def render_single_page_image(
+    pdf_bytes: bytes,
+    page_index: int,
+    fmt: str = "png",
+    dpi: int = 150,
+) -> tuple[bytes, str]:
+    ext = "jpg" if fmt.lower() in ("jpg", "jpeg") else "png"
+    clamped_dpi = max(72, min(300, dpi))
+    doc = fitz.open("pdf", pdf_bytes)
+    try:
+        if page_index < 0 or page_index >= doc.page_count:
+            raise ValueError("Page index out of bounds.")
+        pix = doc[page_index].get_pixmap(dpi=clamped_dpi, alpha=False)
+        img_bytes = pix.tobytes("jpeg" if ext == "jpg" else "png")
+        media = "image/jpeg" if ext == "jpg" else "image/png"
+        return img_bytes, media
+    finally:
+        doc.close()
+
+
 def export_pages_to_images_zip(
     pdf_bytes: bytes,
     base_filename: str,
     fmt: str = "png",
     dpi: int = 150,
+    ranges: str = "",
 ) -> bytes:
     stem = re.sub(r"\.pdf$", "", base_filename, flags=re.IGNORECASE) or "document"
     ext = "jpg" if fmt.lower() in ("jpg", "jpeg") else "png"
     clamped_dpi = max(72, min(300, dpi))
     doc = fitz.open("pdf", pdf_bytes)
     try:
+        indices = parse_page_ranges(ranges, doc.page_count) if ranges.strip() else list(range(doc.page_count))
         buf = io.BytesIO()
         with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            for idx in range(doc.page_count):
+            for idx in indices:
                 pix = doc[idx].get_pixmap(dpi=clamped_dpi, alpha=False)
                 img_bytes = pix.tobytes("jpeg" if ext == "jpg" else "png")
                 zf.writestr(f"{stem}_page_{idx + 1:03d}.{ext}", img_bytes)

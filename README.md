@@ -54,11 +54,12 @@ Pure browser JavaScript PDF writers (`pdf-lib`, `jsPDF`) excel at basic page ass
    - **AES-256 Cryptographic Protection**: Export password-locked PDFs with granular `Print`, `Copy`, `Form Fill`, and `Annotate` permission flags, and unlock password-protected PDFs when authorized.
    - **Metadata & Forensic Sanitizer**: Edit standard PDF Info fields (`Title`, `Author`, `Subject`, `Keywords`) or strip Info dictionaries, XMP XML streams, embedded JavaScript, attachments, and thumbnails in one click.
 
-5. **05 · Finishing, Compression & Conversions**
+5. **05 · Finishing, Compression, Scan Enhancement & Conversions**
    - Diagonal, security-tiled, header, or footer vector watermarks with configurable angle, opacity, and size.
    - Dynamic Bates / page numbering (`Page {n} of {total}`, custom start index, optional cover-page skip).
-   - **Stream & Raster Optimizer**: Unused xref garbage collection, stream deflation, and configurable high-DPI image downsampling with before/after byte telemetry.
-   - **Conversions & Asset Extraction**: **Images → PDF** sheet compiler, **PDF → PNG/JPG `.zip`** renderer (`96`/`150`/`300` DPI), **Embedded Raster Asset Extractor**, and **Markdown / Plain Text Extractor**.
+   - **Compress PDF**: Font subsetting, unused xref garbage collection, stream deflation, optional grayscale conversion, and configurable DPI/JPEG downsampling (`Balanced`, `Max Shrink`, `B&W Compact`, `Lossless`).
+   - **Image to PDF + Scan Enhancer & Auto-Straightener**: Visual drag-and-drop image reordering, per-image rotation, EXIF orientation normalization, automatic uniform Portrait/Landscape straightening of sideways scans, and document clarity filters (`Magic Scan`, `Crisp B&W`, `Vivid`).
+   - **PDF to Image & Asset Extraction**: Direct single-page or multi-page **PDF → PNG/JPG** export (`96`/`150`/`300` DPI with optional page ranges), **Embedded Raster Asset Extractor**, and **Markdown / Plain Text Extractor**.
 
 ---
 
@@ -139,13 +140,13 @@ cd backend
 | **Workspace** | `POST /api/documents/sample` | Generate interactive 3-page showcase PDF |
 | **History** | `POST /api/documents/{id}/undo` / `redo` | Step backward or forward across binary PDF revisions |
 | **Pages** | `POST /api/documents/{id}/pages/reorder` | Reorder, duplicate, rotate, delete, crop, or insert pages |
-| **Batch** | `POST /api/batch/merge` & `images-to-pdf` | Multi-PDF merge with page ranges & multi-image PDF compilation |
+| **Batch** | `POST /api/batch/merge`, `compress`, `images-to-pdf`, `pdf-to-images` | Multi-PDF merge, 1-click PDF compression, enhanced/straightened Image-to-PDF & PDF-to-Image |
 | **Forms** | `POST /api/documents/{id}/forms/create` | Create, update, delete, or flatten interactive AcroForm fields |
 | **Text** | `POST /api/documents/{id}/text/edit-span` | Rewrite existing PDF text spans in-place or run global find/replace |
 | **Canvas** | `POST /api/documents/{id}/canvas/apply` | Burn vector text, highlights, shapes, stamps & signatures into PDF |
 | **Security** | `POST /api/documents/{id}/redact` | Permanently scrub content streams via marquees, terms, or PII regexes |
 | **Security** | `POST /api/documents/{id}/export-encrypted` | Export 256-bit AES encrypted PDF with granular permission flags |
-| **Finishing** | `POST /api/documents/{id}/compress` | Apply watermarks, Bates numbers, xref GC, image downsampling & exports |
+| **Finishing** | `POST /api/documents/{id}/compress` & `enhance-scans` | Compress streams/images, auto-straighten & enhance scans, watermarks, Bates numbers & image/text exports |
 
 ---
 
