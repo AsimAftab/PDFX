@@ -2,7 +2,7 @@
 
 [![PDFX CI/CD Pipeline](https://github.com/AsimAftab/PDFX/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/AsimAftab/PDFX/actions/workflows/ci-cd.yml)
 
-**Live Demo (Azure App Service):** [https://pdfx-studio.azurewebsites.net](https://pdfx-studio.azurewebsites.net)
+**Live Production URL (Azure Container Apps — Scale-to-Zero Consumption):** [https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io](https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io)
 
 **PDFX** is a full-stack PDF manipulation, AcroForm engineering, content-stream redaction, and prepress finishing studio.
 

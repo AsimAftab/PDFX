@@ -7,12 +7,18 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  AZURE_RESOURCE_GROUP: "rg-pdfx-studio"
+  AZURE_CONTAINER_APP: "pdfx-studio"
+  LIVE_URL: "https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io"
+
 permissions:
   contents: read
 
 jobs:
-  verify-and-package:
-    name: Test Engine & Build Studio UI
+  test-and-typecheck:
+    name: Test Engine & Typecheck UI
     runs-on: ubuntu-latest
 
     steps:
@@ -26,7 +32,7 @@ jobs:
           cache: "pip"
           cache-dependency-path: "backend/requirements.txt"
 
-      - name: Install backend dependencies & run pytest suite
+      - name: Run backend pytest suite
         working-directory: backend
         run: |
           python -m pip install --upgrade pip
@@ -40,65 +46,70 @@ jobs:
           cache: "npm"
           cache-dependency-path: "frontend/package-lock.json"
 
-      - name: Install frontend dependencies & build production bundle
+      - name: Typecheck & build frontend production bundle
         working-directory: frontend
         run: |
           npm ci
           npm run build
 
-      - name: Assemble Azure deployment ZIP package
-        run: |
-          mkdir -p deploy_bundle/backend
-          mkdir -p deploy_bundle/frontend
-          cp requirements.txt deploy_bundle/requirements.txt
-          cp startup.sh deploy_bundle/startup.sh
-          sed -i 's/\r$//' deploy_bundle/startup.sh
-          chmod +x deploy_bundle/startup.sh
-          cp -r backend/app deploy_bundle/backend/app
-          find deploy_bundle/backend -name "__pycache__" -type d -exec rm -rf {} +
-          cp -r frontend/dist deploy_bundle/frontend/dist
-          cd deploy_bundle
-          zip -qr ../pdfx-deploy.zip .
-
-      - name: Upload deployment artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: pdfx-deploy-package
-          path: pdfx-deploy.zip
-          retention-days: 5
-
-  deploy-azure:
-    name: Deploy to Azure App Service
-    needs: verify-and-package
+  build-and-deploy:
+    name: Build Container & Deploy to Azure Container Apps
+    needs: test-and-typecheck
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment:
       name: production
-      url: https://pdfx-studio.azurewebsites.net
+      url: https://pdfx-studio.wittymoss-1831ab12.centralindia.azurecontainerapps.io
 
     steps:
-      - name: Download deployment artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: pdfx-deploy-package
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Deploy package to Azure Web App (pdfx-studio)
-        uses: azure/webapps-deploy@v3
-        with:
-          app-name: pdfx-studio
-          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
-          package: pdfx-deploy.zip
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-      - name: Verify live health endpoint
+      - name: Log in to Azure Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ secrets.ACR_LOGIN_SERVER }}
+          username: ${{ secrets.ACR_USERNAME }}
+          password: ${{ secrets.ACR_PASSWORD }}
+
+      - name: Build and push multi-stage Docker image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.ACR_LOGIN_SERVER }}/pdfx-studio:${{ github.sha }}
+            ${{ secrets.ACR_LOGIN_SERVER }}/pdfx-studio:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Log in to Azure
+        uses: azure/login@v2
+        with:
+          creds: ${{ secrets.AZURE_CREDENTIALS }}
+
+      - name: Update Azure Container App revision (scale-to-zero)
+        run: |
+          az containerapp update \
+            --name "${{ env.AZURE_CONTAINER_APP }}" \
+            --resource-group "${{ env.AZURE_RESOURCE_GROUP }}" \
+            --image "${{ secrets.ACR_LOGIN_SERVER }}/pdfx-studio:${{ github.sha }}" \
+            --min-replicas 0 \
+            --max-replicas 2
+
+      - name: Verify live Azure Container App health endpoint
         run: |
           for i in $(seq 1 18); do
-            if curl -fsS https://pdfx-studio.azurewebsites.net/api/health; then
+            if curl -fsS "${{ env.LIVE_URL }}/api/health"; then
               echo ""
-              echo "PDFX Studio is live and healthy!"
+              echo "PDFX Studio is live and healthy at ${{ env.LIVE_URL }}!"
               exit 0
             fi
-            echo "Waiting for container warmup ($i/18)..."
-            sleep 5
+            echo "Waiting for revision warmup ($i/18)..."
+            sleep 4
           done
           echo "Health check timed out."
           exit 1
